@@ -45,7 +45,7 @@ button:active { transform:translateY(1px); }
 #title { display:none; } .title #title { position:fixed; top:0; right:0; bottom:0; width:440px; padding:24px 44px 24px 24px; display:flex; flex-direction:column; overflow-y:auto; }
 #logo { margin:auto 0 0; font-weight:400; line-height:1; } #logoArt { display:block; image-rendering:pixelated; } #logoEn { display:block; font-size:36px; margin:10px 0 28px 4px; color:var(--paper); }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-#login { color:var(--ink); } #login form,#back { padding:0 18px; } #back { padding-top:18px; } #back p { font-size:12px; margin-bottom:12px; } #back b { font-weight:400; color:var(--clay); }
+#login { color:var(--ink); } #login form,#back { padding:0 18px; } #back { padding-top:18px; } #back h2 { font-size:24px; font-weight:400; line-height:1.3; margin-bottom:4px; color:#2f6b4a; } #back p { font-size:12px; margin-bottom:12px; } #back b { font-weight:400; color:var(--clay); }
 #tabs { display:flex; margin:0 -18px 14px; background:var(--ink); padding:4px 4px 0; gap:4px; } #tabs button { flex:1; border:0; background:#383347; color:#cfc6da; } #tabs [aria-pressed=true] { background:var(--paper); color:var(--ink); }
 #login label { display:block; margin-top:10px; } #login input { display:block; width:100%; height:36px; padding:0 10px; margin-top:2px; font:inherit; background:#fffaf0; color:var(--ink); border:2px solid var(--ink); border-radius:0; }
 #login input:focus-visible { outline:2px solid #f2b84b; } #signMsg { margin:0 18px; padding:8px 0 12px; min-height:30px; }
@@ -66,7 +66,7 @@ button:active { transform:translateY(1px); }
 </head>
 <body class="title">
 <main id="stage"><canvas id="room" aria-label="A cat's guest room. Click a spot to walk there, or use the arrow keys."></canvas></main>
-<header id="sign" class="plate"><h1>고양이마을</h1><p>Cat Village, Room 1</p></header>
+<header id="sign" class="plate"><h1>고양이마을</h1><p>Cat Village, <span id="roomNo">your room</span></p></header>
 <div id="bubbles" aria-live="polite"></div>
 <aside id="panel" class="plate" aria-label="Inventory" hidden>
   <header><h2>Inventory</h2><button id="close" type="button" aria-label="Close inventory">✕</button></header>
@@ -85,7 +85,7 @@ button:active { transform:translateY(1px); }
       <label>Password<input id="password" type="password" required minlength="6" autocomplete="current-password"></label>
       <button id="signGo" class="plate go">Sign in</button>
     </form>
-    <div id="back" hidden><p>Welcome back, <b id="backName"></b>.</p><button id="resume" class="plate go" type="button">Enter your room</button><button id="switch" class="link" type="button">Use another account</button></div>
+    <div id="back" hidden><h2 id="verified" hidden>Email verified</h2><p><span id="backHi">Welcome back</span>, <b id="backName"></b>.</p><button id="resume" class="plate go" type="button">Enter your room</button><button id="switch" class="link" type="button">Use another account</button></div>
     <p id="signMsg" role="status"></p>
   </div>
   <button id="guest" class="link" type="button">Play without an account</button>
@@ -353,7 +353,7 @@ define("bookcase",{name:"Bookcase",w:2,tiles:[null,null],line:"책이다!"},[box
 /* ---------- saved data ----------
    Three tables, shaped like the Supabase schema in supabase/schema.sql:
      profiles  id, name
-     rooms     id, owner_id, name, cols, rows
+     rooms     id, owner_id, name, cols, rows, number (given out by Supabase, so only account rooms have one)
      items     id, owner_id, type, room_id, x, y, rot, state
    There is one row per piece of furniture. room_id null means it is in the inventory. x and y are the tile
    of its top corner on screen, rot counts quarter turns (0 to 3), and state holds per-item extras.
@@ -419,7 +419,7 @@ class AccountStore {
       const batch=this.unsent; this.unsent=[];
       try {
         for (const table of ["profiles","rooms","items"]) {
-          const ids=new Set(batch.filter(b=>b[0]===table).map(b=>b[1])), rows=this.cache.data[table].filter(o=>ids.has(o.id));
+          const ids=new Set(batch.filter(b=>b[0]===table).map(b=>b[1])), rows=this.cache.data[table].filter(o=>ids.has(o.id)).map(({number,...o})=>o);   // the database owns room numbers
           if (rows.length) must(await cloud.from(table).upsert(rows));
         }
         if (batch.some(b=>b[0]==="prune")) for (const table of ["items","rooms"]) {      // after a full replace: remove what is no longer there
@@ -439,12 +439,13 @@ class AccountStore {
   close() { this.closed=true; clearTimeout(this.timer); }
 }
 // Rewrite a save so it belongs to this account. Rows get new ids, because the old ones may exist in another account.
-function adopt(data, id, name) {
-  if (data.profiles[0].id===id) return data;
-  const d=structuredClone(data), rooms=new Map(d.rooms.map(o=>[o.id,uid()]));
+// An account that already has a room keeps it, number included, and only its contents change.
+function adopt(data, id, name, home) {
+  if (data.profiles[0].id===id&&(!home||data.rooms[0].id===home.id)) return data;
+  const d=structuredClone(data), rooms=new Map(d.rooms.map((o,n)=>[o.id,home&&!n?home.id:uid()]));
   const row=(o,keys)=>Object.fromEntries(keys.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]));
   return { version:1, profiles:[{...row(d.profiles[0],["name","created_at"]),id,...(name?{name}:{})}],
-    rooms:d.rooms.map(o=>({...row(o,["name","cols","rows","created_at"]),id:rooms.get(o.id),owner_id:id})),
+    rooms:d.rooms.map((o,n)=>home&&!n ? {...home} : {...row(o,["name","cols","rows","created_at"]),id:rooms.get(o.id),owner_id:id}),
     items:d.items.map(o=>({...row(o,["type","x","y","rot","state","created_at","updated_at"]),id:uid(),owner_id:id,room_id:rooms.get(o.room_id)??null})) };
 }
 const uid=()=>crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
@@ -461,7 +462,7 @@ function checkSave(d) {
 function newSave() {
   const now=new Date().toISOString(), me=uid(), room=uid();
   const item=(type,x=null,y=null,rot=0)=>({id:uid(),owner_id:me,type,room_id:x===null?null:room,x,y,rot,state:{},created_at:now,updated_at:now});
-  return { version:1, profiles:[{id:me,name:"Guest",created_at:now}], rooms:[{id:room,owner_id:me,name:"Room 1",cols:COLS,rows:ROWS,created_at:now}],
+  return { version:1, profiles:[{id:me,name:"Guest",created_at:now}], rooms:[{id:room,owner_id:me,name:"My room",cols:COLS,rows:ROWS,created_at:now}],
     items:[ item("rug_large",3,3), item("doormat",7,0), item("plant",0,0), item("sofa",2,0), item("lamp",5,0), item("chest",0,2), item("fishbowl",0,2),
       item("cat_tower",0,6), item("bowls",0,9), item("table_low",4,5), item("fish_plate",4,5), item("cushion_yellow",4,4), item("cushion_red",6,5),
       item("cushion_green",5,6), item("cardboard_box",8,7),
@@ -896,17 +897,20 @@ async function exportSave() {
   a.download="cat-village-save.json"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 function openSave(data) {
-  carry=null; lifted=new Set(); selected=hoverItem=null; save=data; room=save.rooms[0]; settle(); rebuild();
+  carry=null; lifted=new Set(); selected=hoverItem=null; save=data; room=save.rooms[0]; settle(); rebuild(); $("roomNo").textContent=room.number?"Room "+room.number:"your room";
   let best=1e9; for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++) if (h(x,y)===0) { const m=Math.hypot(x-7,y-2); if (m<best) { best=m; cat.x=cat.fx=x; cat.y=cat.fy=y; } }
   stopCat(); cat.t=1; cat.pose="stand"; cat.still=0; refreshPanel();
 }
 async function importSave(file) {
   let data; try { data=checkSave(JSON.parse(await file.text())); } catch { notice("That file isn't a Cat Village save."); return; }
-  const before=structuredClone(save), use=d=>{ openSave(user?adopt(d,user.id,save.profiles[0].name):d); store.replace(save).catch(e=>user?accountTrouble(e):saveFailed()); };
+  const before=structuredClone(save), use=d=>{ openSave(user?adopt(d,user.id,save.profiles[0].name,room):d); store.replace(save).catch(e=>user?accountTrouble(e):saveFailed()); };
   use(data); notice("Room loaded from file.",()=>use(before));
 }
 
 /* ---------- account ---------- */
+// Where the link in the confirmation email comes back to. Opened as a file, the page has no address, so Supabase uses its Site URL.
+const homeUrl=/^https?:$/.test(location.protocol) ? location.origin+location.pathname.replace(/index\.html$/,"") : null;
+let justVerified=false;
 let creating=false, signedIn=null;                     // signedIn: the person this browser remembers; user: whose room is open
 function tell(text) { if (title) $("signMsg").textContent=text; else notice(text); }
 function accountTrouble(e) {
@@ -918,7 +922,7 @@ async function enterAccount(u) {
   signedIn=u; const next=new AccountStore(u.id);
   try {
     let data=await next.load(), fresh=!data;
-    if (fresh) { data=adopt(guestRoom(),u.id,(u.user_metadata?.name||"").trim().slice(0,40)); await next.replace(data); }
+    if (fresh) { data=adopt(guestRoom(),u.id,(u.user_metadata?.name||"").trim().slice(0,40)); await next.replace(data); data=await next.load().catch(()=>null)||data; }   // read back for the room number
     user=u; store=next; play(data); if (fresh) notice("Your room is saved to your account.");
   } catch (e) { next.close(); accountTrouble(e); showTitleState(); }
 }
@@ -926,12 +930,13 @@ function enterAsGuest() {
   user=null; store=localStore; if (!localStore.data) localStore.data=newSave(); play(guestRoom());
 }
 function play(data) {
-  title=null; document.body.classList.remove("title"); clearBubbles(); bubbleBox.setAttribute("aria-live","polite"); openSave(data); showAccount(); resize(); document.activeElement?.blur();
+  title=null; justVerified=false; document.body.classList.remove("title"); clearBubbles(); bubbleBox.setAttribute("aria-live","polite"); openSave(data); showAccount(); resize(); document.activeElement?.blur();
 }
-function leaveAccount() { store.close?.(); user=signedIn=null; openTitle(); }
+function leaveAccount() { store.close?.(); user=signedIn=null; justVerified=false; openTitle(); }
 function showAccount() { $("account").textContent=user?"Sign out":"Sign in"; $("account").title=user?.email||""; }
 function showTitleState() {
   $("signForm").hidden=!!signedIn||!cloud; $("back").hidden=!signedIn; $("login").hidden=!cloud;
+  $("verified").hidden=!justVerified; $("backHi").textContent=justVerified?"Welcome to Cat Village":"Welcome back";
   if (signedIn) $("backName").textContent=signedIn.user_metadata?.name||signedIn.email;
 }
 function setCreating(on) {
@@ -942,8 +947,8 @@ async function submitSign() {
   const email=$("email").value.trim(), password=$("password").value; $("signGo").disabled=true; $("signMsg").textContent="One moment...";
   try {
     if (creating) {
-      const d=must(await cloud.auth.signUp({email,password,options:{data:{name:$("name").value.trim()}}}));
-      if (!d.session) { setCreating(false); $("signMsg").textContent="If that address is new, we sent it an email. Open the link in it, then come back here and sign in. The page the link opens may show an error, which is fine."; return; }
+      const d=must(await cloud.auth.signUp({email,password,options:{data:{name:$("name").value.trim()},...(homeUrl?{emailRedirectTo:homeUrl}:{})}}));
+      if (!d.session) { setCreating(false); $("signMsg").textContent="If that address is new, we sent it an email. Open the link in it to finish, then sign in."; return; }
       $("signMsg").textContent=""; await enterAccount(d.user);
     } else { const d=must(await cloud.auth.signInWithPassword({email,password})); $("signMsg").textContent=""; await enterAccount(d.user); }
     $("password").value="";
@@ -952,10 +957,14 @@ async function submitSign() {
 }
 async function startAccount() {
   if (SUPABASE.url&&window.supabase) {
-    cloud=window.supabase.createClient(SUPABASE.url,SUPABASE.key,{auth:{storageKey:"cat-village/session",detectSessionInUrl:false}});
+    const link=new URLSearchParams(location.hash.slice(1));      // set when someone arrives from an email link
+    cloud=window.supabase.createClient(SUPABASE.url,SUPABASE.key,{auth:{storageKey:"cat-village/session",detectSessionInUrl:!!homeUrl}});
     $("account").hidden=false;
-    cloud.auth.onAuthStateChange(ev=>{ if (ev==="SIGNED_OUT") setTimeout(()=>{ if (user) leaveAccount(); else { signedIn=null; if (title) showTitleState(); } },0); });
+    cloud.auth.onAuthStateChange(ev=>{ if (ev==="SIGNED_OUT") setTimeout(()=>{ if (user) leaveAccount(); else { signedIn=null; justVerified=false; if (title) showTitleState(); } },0); });
     const {data}=await cloud.auth.getSession(); signedIn=data.session?.user||null;
+    justVerified=!!signedIn&&link.has("access_token")&&link.get("type")==="signup";
+    if (link.has("access_token")||link.has("error")) history.replaceState(null,"",location.pathname+location.search);
+    if (title&&!signedIn&&(link.has("error")||link.has("access_token"))) $("signMsg").textContent="That link has expired or was already used. If you have confirmed your email before, just sign in.";
   }
   if (title) showTitleState();
 }
