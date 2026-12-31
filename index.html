@@ -30,7 +30,7 @@ button:active { transform:translateY(1px); }
 [hidden] { display:none !important; }
 #panel { position:fixed; right:16px; top:16px; bottom:72px; width:272px; display:flex; flex-direction:column; }
 #panel header { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:4px 0 0 2px; background:var(--ink); color:var(--paper); }
-#purse { position:fixed; left:16px; top:92px; display:flex; align-items:center; gap:8px; } .title #purse { display:none; }
+#purse { position:fixed; left:16px; top:92px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:300px; } #jobs { flex-basis:100%; display:flex; align-items:center; gap:8px; } #jobText { color:#d9d2e3; } .title #purse { display:none; }
 .fish { image-rendering:pixelated; width:22px; height:12px; margin-right:7px; vertical-align:-1px; } #gift { background:var(--clay); color:#fff; box-shadow:inset -2px -2px #8a3719; } #giftWait { color:#b9b1c6; }
 #panel header button:not(#close) { flex:1; border:0; height:32px; background:#383347; color:#cfc6da; } #panel header [aria-pressed=true] { background:var(--paper) !important; color:var(--ink) !important; }
 .slot .fish { width:11px; height:6px; margin-right:4px; vertical-align:1px; } .slot .dear { color:#a79db5; } .slot[aria-pressed=true] { background:#fff8e6; border-color:var(--clay); } #shopTools .go { height:32px; margin-top:8px; }
@@ -43,7 +43,7 @@ button:active { transform:translateY(1px); }
 .slot:hover { background:#fff8e6; border-color:var(--ink); } .slot canvas { image-rendering:pixelated; }
 .slot span { position:absolute; right:0; bottom:0; padding:0 5px; background:var(--ink); color:var(--paper); }
 #empty { padding:0 14px 14px; } #empty:not([hidden]) { flex:1; padding-top:14px; } #slots:empty { display:none; }
-#panel footer { display:flex; gap:6px; padding:10px 14px 12px; border-top:2px solid var(--ink); } #panel footer button { flex:1; padding:0; }
+
 .title #sign, .title #bar, .title #panel { display:none; }
 .title #stage { inset:0 440px 0 0; }
 #title { display:none; } .title #title { position:fixed; top:0; right:0; bottom:0; width:440px; padding:24px 44px 24px 24px; display:flex; flex-direction:column; overflow-y:auto; }
@@ -71,7 +71,8 @@ button:active { transform:translateY(1px); }
 <body class="title">
 <main id="stage"><canvas id="room" aria-label="A cat's guest room. Click a spot to walk there, or use the arrow keys."></canvas></main>
 <header id="sign" class="plate"><h1>고양이마을</h1><p>Cat Village, <span id="roomNo">your room</span></p></header>
-<div id="purse" hidden><button id="fish" class="plate" type="button"></button><button id="gift" class="plate" type="button">Daily gift</button><span id="giftWait"></span></div>
+<div id="purse" hidden><button id="fish" class="plate" type="button"></button><button id="gift" class="plate" type="button">Daily gift</button><span id="giftWait"></span>
+  <div id="jobs" hidden><button id="job" class="plate" type="button">Cat job</button><span id="jobText" role="status"></span></div></div>
 <div id="bubbles" aria-live="polite"></div>
 <aside id="panel" class="plate" aria-label="Inventory" hidden>
   <header><button id="tabBag" type="button" aria-pressed="true">Inventory</button><button id="tabShop" type="button" aria-pressed="false">Shop</button><button id="close" type="button" aria-label="Close inventory">✕</button></header>
@@ -79,7 +80,6 @@ button:active { transform:translateY(1px); }
     <div id="tools"><button id="turn" class="plate" type="button">Rotate</button><button id="move" class="plate" type="button">Move</button><button id="away" class="plate" type="button">Put away</button></div>
     <div id="shopTools" hidden><button id="buy" class="plate go" type="button"></button><button id="placeIt" class="plate go" type="button">Place it now</button></div></section>
   <div id="slots"></div><p id="empty" hidden>Everything you own is out in the room.</p>
-  <footer id="panelFoot"><button id="export" class="plate" type="button">Save to file</button><button id="import" class="plate" type="button">Load file</button><input id="file" type="file" accept=".json,application/json" hidden></footer>
 </aside>
 <section id="title" aria-label="Start">
   <h1 id="logo"><canvas id="logoArt" aria-hidden="true"></canvas><span class="sr" lang="ko">고양이마을</span><span id="logoEn">Cat Village</span></h1>
@@ -686,7 +686,7 @@ function keyDir(set) {                                  // screen directions, so
 }
 function keyStep() {
   const d=keyDir(held.size?held:tapped||held); tapped=null; if (d<0) return false;
-  cat.path=[]; cat.goal=null; cat.wantSit=false;
+  cat.path=[]; cat.goal=null; cat.wantSit=false; if (job) job.chase=false;
   for (const q of [d,(d+1)%8,(d+7)%8]) if (canStep(cat.x,cat.y,q)&&(q===d||h(cat.x+DIRS[q][0],cat.y+DIRS[q][1])<=h(cat.x,cat.y)+3)) { step(q); return true; }   // slide along obstacles
   cat.dir=d; wake(); return false;
 }
@@ -698,7 +698,7 @@ let hover=null, scale=2, clock=0, last=0, headY=0, headX=0, rect=null;
 const dim=(v,k)=>pack((v&255)*k,(v>>8&255)*k,(v>>16&255)*Math.min(1,k+.06));
 
 function update(dt) {
-  clock+=dt; if (title) updateTitle(dt);
+  clock+=dt; if (title) updateTitle(dt); if (job) updateJob(dt);
   if (cat.t<1) { cat.t=Math.min(1,cat.t+dt/cat.dur); if (cat.t<1) return; }
   if (keyStep()) return;
   if (cat.path.length) { const d=cat.path.shift(); if (canStep(cat.x,cat.y,d)) step(d); return; }
@@ -709,6 +709,7 @@ function update(dt) {
   if (cat.pose==="sit"&&cat.still>28) cat.pose="sleep";
 }
 function render() {
+  if (job) placeCritter();
   const sc=scene(); buf.set(sc.out);
   const k=cat.t, wx=(cat.fx+(cat.x-cat.fx)*k+.5)*T, wy=(cat.fy+(cat.y-cat.fy)*k+.5)*T;
   const z0=h(cat.fx,cat.fy)??0, z1=h(cat.x,cat.y)??0;
@@ -736,12 +737,10 @@ function render() {
   const spr=catSprite(cat.pose,fr,cat.dir,clock%4.3<.14?1:0), ox=Math.round(wx-wy)+OX-SX, oy=Math.round((wx+wy)/2-z)+OY-SY;
   const snug=k>=1&&thingAt(cat.x,cat.y)?.hop?-3:1;               // keeps the tail inside the box
   const L=light(wx,wy,z+8,.5);
-  for (let y=0;y<S;y++) for (let x=0;x<S;x++) {
-    const v=spr.out[y*S+x]; if (!v) continue;
-    const X=x+ox, Y=y+oy; if (X<0||Y<0||X>=W||Y>=H) continue;
-    if (spr.depth[y*S+x]+z+snug<sc.depth[Y*W+X]) continue;
-    buf[Y*W+X]=pack((v&255)*L[0],(v>>8&255)*L[1],(v>>16&255)*L[2]);
-  }
+  const catInFront=!job||wx+wy>=job.wx+job.wy;
+  if (job&&catInFront) drawCritter(sc);
+  blit(sc,spr,ox,oy,z+snug,L);
+  if (job&&!catInFront) drawCritter(sc);
   if (carry) drawCarry(sc);
   headX=ox+SX; headY=oy+SY-(cat.pose==="sleep"?16:26);
   if (cat.pose==="sleep") for (let i=0;i<2;i++) {
@@ -749,6 +748,14 @@ function render() {
     for (let a=0;a<n;a++) for (const q of [Y*W+X+a,(Y+n-1)*W+X+a,(Y+a)*W+X+n-1-a]) if (q>0&&q<buf.length) buf[q]=pack(250,240,214);
   }
   ctx.putImageData(image,0,0);
+}
+function blit(sc,spr,ox,oy,z,L) {                        // tested pixel by pixel against the room's depth
+  for (let y=0;y<S;y++) for (let x=0;x<S;x++) {
+    const v=spr.out[y*S+x]; if (!v) continue;
+    const X=x+ox, Y=y+oy; if (X<0||Y<0||X>=W||Y>=H) continue;
+    if (spr.depth[y*S+x]+z<sc.depth[Y*W+X]) continue;
+    buf[Y*W+X]=pack((v&255)*L[0],(v>>8&255)*L[1],(v>>16&255)*L[2]);
+  }
 }
 function outline(sc,item,color) {
   const g=things.findIndex(t=>t?.item===item); if (g<0) return;
@@ -812,7 +819,7 @@ function notice(text,undo) {
   if (undo) { const b=document.createElement("button"); b.className="plate"; b.textContent="Undo"; b.addEventListener("click",()=>{ n.hidden=true; undo(); }); n.append(b); }
   noticeTimer=setTimeout(()=>{ n.hidden=true; },undo?12000:4500);
 }
-const saveFailed=()=>notice("This browser could not save. Use Save to file to keep your room.");
+const saveFailed=()=>notice("This browser could not save your room. Sign in to keep it.");
 function commit(rows) {                                  // the only place where item changes are written
   const now=new Date().toISOString(); for (const o of rows) o.updated_at=now;
   if (store.data===null) store.data=structuredClone(save); store.put("items",rows).catch(saveFailed); rebuild(); refreshPanel();
@@ -876,7 +883,7 @@ function putAway() {
 function setDecor(on) {
   if (carry) cancelCarry(); decor=on; tab="bag"; selected=hoverItem=hover=shopPick=lastBought=null; held.clear();
   document.body.classList.toggle("decor",on); $("panel").hidden=!on; $("bag").setAttribute("aria-expanded",on);
-  refreshPanel(); resize();
+  refreshPanel(); if (bank) showJobs(); resize();
 }
 function thumb(item) {
   const spr=itemSprite(item,item.rot,[],true); let x0=GW,x1=0,y0=GH,y1=0;
@@ -888,7 +895,7 @@ function thumb(item) {
 function refreshPanel() {
   if (!decor) return;
   if (carry||selected) tab="bag";
-  $("tabBag").setAttribute("aria-pressed",tab==="bag"); $("tabShop").setAttribute("aria-pressed",tab==="shop"); $("panelFoot").hidden=tab==="shop";
+  $("tabBag").setAttribute("aria-pressed",tab==="bag"); $("tabShop").setAttribute("aria-pressed",tab==="shop");
   const keep=$("slots").scrollTop; if (tab==="shop") { refreshShop(); $("slots").scrollTop=keep; return; }
   $("shopTools").hidden=true; $("empty").textContent="Everything you own is out in the room.";
   const groups=new Map(); for (const i of known()) if (i.room_id===null&&i!==carry?.item) { if (!groups.has(i.type)) groups.set(i.type,[]); groups.get(i.type).push(i); }
@@ -903,10 +910,6 @@ function refreshPanel() {
   $("what").textContent=i?CATALOG[i.type].name:"Nothing selected";
   $("tip").textContent=carry?"Click a tile to place it. R turns it, Esc cancels.":i?"R turns it. Delete puts it away.":"Pick something below, or click furniture in the room.";
   $("tools").hidden=!i; $("move").textContent=carry?"Cancel":"Move"; $("away").hidden=!!carry&&carry.item.room_id===null;
-}
-async function exportSave() {
-  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(save,null,2)],{type:"application/json"}));
-  a.download="cat-village-save.json"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 function openSave(data) {
   carry=null; lifted=new Set(); selected=hoverItem=null; save=data; room=save.rooms[0]; settle(); rebuild(); $("roomNo").textContent=room.number?"Room "+room.number:"your room";
@@ -923,17 +926,6 @@ function arrangeLike(data) {
   }
   openSave(save); commit(mine); return missing;
 }
-async function importSave(file) {
-  let data; try { data=checkSave(JSON.parse(await file.text())); } catch { notice("That file isn't a Cat Village save."); return; }
-  const before=structuredClone(save);
-  if (user) {                                            // an account keeps what it owns, so a file can only rearrange it
-    const missing=arrangeLike(data);
-    notice("Room arranged like the file."+(missing?` ${missing} ${missing===1?"piece":"pieces"} you don't own left out.`:""),()=>arrangeLike(before)); return;
-  }
-  const use=d=>{ openSave(d); store.replace(save).catch(saveFailed); };
-  use(data); notice("Room loaded from file.",()=>use(before));
-}
-
 /* ---------- fish and the shop ----------
    Balances and prices live in Supabase. This page only shows them and asks; the server decides. */
 let bank=null, tab="bag", shopPick=null, lastBought=null, asking=null, buying=false;   // bank: {fish, gift, prices} once loaded
@@ -949,9 +941,14 @@ async function loadBank() {
     if (user!==who||!wallet) return;
     bank={fish:wallet.fish,gift:Date.parse(wallet.next_gift_at),prices:new Map(shop.filter(o=>CATALOG[o.type]).map(o=>[o.type,o.price]))};
   } catch (e) { console.warn("Shop:",e.message); if (user===who) bank=null; }
+  if (bank) {
+    const {data,error}=await cloud.rpc("job_status"); if (user!==who||!bank) return;
+    bank.jobs=error?null:{left:data.jobs_left,resets:data.resets_at?Date.parse(data.resets_at):Infinity};      // null until 004-cat-jobs.sql has been run
+  }
   showPurse(); refreshPanel();
 }
 function showPurse() {
+  if (!job) showJobs();
   $("purse").hidden=!bank; if (!bank) return;
   $("fish").replaceChildren(fishIcon(),String(bank.fish)); $("fish").setAttribute("aria-label",`${bank.fish} fish. Open the shop`);
   const wait=bank.gift-Date.now(), hours=Math.ceil(wait/36e5), min=Math.ceil(wait/6e4);
@@ -995,6 +992,114 @@ function refreshShop() {
     b.addEventListener("click",()=>{ shopPick=type; lastBought=null; refreshPanel(); }); return b; }));
 }
 
+/* ---------- cat jobs ----------
+   Supabase hands out a job and pays for it, up to a daily limit. Everything in between is played here. */
+let paying=false, askedBank=0;
+let job=null;                                           // the mouse or yarn in the room right now
+const JOB_TEXT={mouse:"A mouse got in! Click it to chase it.",yarn:"Some yarn rolled away. Find it and click it."};
+const critters=new Map();
+function critter(kind,dir,frame) {
+  const key=kind+dir+"/"+frame; if (critters.has(key)) return critters.get(key);
+  const a=dir*Math.PI/4, c=Math.cos(a), n=Math.sin(a), ps=[];
+  const B=(x,y,z,l,w,h,col,part=0)=>ps.push(ball(x*c-y*n,x*n+y*c,z,l,w,h,col,{rot:a,g:1,part}));
+  if (kind==="mouse") {
+    const grey="#a7a3b4", bob=frame%2*.5;
+    for (let i=0;i<5;i++) B(-3.6-i*1.1,Math.sin(i*1.2+frame*1.6)*.9,1+i*.25,.8,.7,.7,"#e2a3a3");
+    B(-.6,0,2.4+bob,3.4,2.2,2.3,grey); B(2.6,0,2.7+bob,2,1.7,1.7,"#b9b5c6",1); B(4.4,0,2.5+bob,.7,.7,.7,"#e98f8a",1);
+    for (const q of [-1,1]) { B(1.9,q*1.7,4.6+bob,1,1.1,1.2,"#e2b3b3",2); }
+  } else {
+    const col=hex("#c8486a"), dark=hex("#9c3152"), t=frame*.8;
+    ps.push(ball(0,0,3.4,3.6,3.6,3.5,col,{g:1,tex:(x,y,z)=>mod(x*Math.cos(t)+z*1.1+y*.4*Math.sin(t+1),2.2)<.8?dark:null}));
+    for (let i=0;i<4;i++) ps.push(ball(3.6+i*1.2,1+Math.sin(i*1.4)*1.2,.6,.9,.7,.6,col,{g:1}));
+  }
+  const spr=draw(ps,S,S,SX,SY);
+  if (kind==="mouse"&&(dir<3||dir===7)) for (const q of [-1,1]) {
+    const x=3.4*c-q*1.2*n, y=3.4*n+q*1.2*c, k=Math.round((x+y)/2-3.6+SY-.5)*S+Math.round(x-y+SX-.5); if (spr.out[k]) spr.out[k]=pack(31,26,34);
+  }
+  critters.set(key,spr); return spr;
+}
+const reach=(x,y)=>findPath(cat.x,cat.y,(a,b)=>a===x&&b===y);
+function hidden(x,y) {                                   // how much of a ball of yarn on this tile is behind something, 0 to 1
+  const sc=scene(), spr=critter("yarn",0,0), z=h(x,y), ox=(x-y)*T+OX-SX, oy=(x+y+1)*8-z+OY-SY; let all=0, seen=0;
+  for (let k=0;k<spr.out.length;k++) if (spr.out[k]) { const X=k%S+ox, Y=((k/S)|0)+oy; if (X<0||Y<0||X>=W||Y>=H) continue; all++; if (spr.depth[k]+z+1>=sc.depth[Y*W+X]) seen++; }
+  return seen<5 ? -1 : 1-seen/all;                       // at least a few pixels always show
+}
+function spotFor(kind) {
+  const far=(x,y)=>Math.hypot(x-cat.x,y-cat.y), list=[];
+  for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++) {
+    if (h(x,y)===null||far(x,y)<(kind==="mouse"?3:2)||kind==="mouse"&&h(x,y)!==0||!reach(x,y)) continue;
+    const s=kind==="yarn"?hidden(x,y):0; if (s>=0) list.push([s+Math.random()*(kind==="yarn"?.12:1),x,y]);
+  }
+  list.sort((a,b)=>b[0]-a[0]); if (!list.length) return null;
+  const [,x,y]=list[Math.floor(Math.random()*Math.min(list.length,kind==="yarn"?6:list.length))]; return {x,y};
+}
+async function startJob() {
+  if (job) { job=null; showJobs(); return; }
+  if (!bank?.jobs||decor||paying) return;
+  if (!spotFor("yarn")) { notice("Your cat needs some room to walk first. Put a piece of furniture away."); return; }
+  const who=user; $("job").disabled=true;
+  try {
+    const got=must(await cloud.rpc("start_job")); if (user!==who||title) return;
+    if (decor) setDecor(false);
+    const kind=got.kind==="mouse"&&spotFor("mouse")?"mouse":"yarn", at=spotFor(kind); if (!at) return;
+    job={id:got.id,kind,reward:got.reward,ready:performance.now()+got.min_seconds*1000+400,...at,fx:at.x,fy:at.y,t:1,dur:.24,dir:1,rest:.8,puff:7,age:0,chase:false,wx:0,wy:0};
+  } catch (e) { if (user===who) jobTrouble(e); }
+  finally { $("job").disabled=false; showJobs(); }
+}
+function jobTrouble(e) {
+  notice(offline(e)?"Can't reach the server. Try again in a moment.":e.message==="No jobs left"?"That's all the jobs for today.":e.message==="Not your current job"?"That job was replaced by a newer one.":"The job didn't work: "+e.message);
+  if (!offline(e)) loadBank();
+}
+async function finishJob() {
+  const j=job, who=user; paying=true; job=null; cat.path=[]; cat.goal=null; speak(j.kind==="mouse"?"잡았다!":"찾았다!"); showJobs("One moment...");
+  await new Promise(go=>setTimeout(go,Math.max(0,j.ready-performance.now())));
+  for (let tries=0;user===who;tries++) {
+    try {
+      const got=must(await cloud.rpc("finish_job",{finished:j.id})); if (user!==who||!bank) break;
+      bank.fish=got.fish; bank.jobs={left:got.jobs_left,resets:Date.parse(got.resets_at)}; notice(`${j.kind==="mouse"?"Mouse caught":"Yarn found"}: ${got.gained} fish.`); break;
+    } catch (e) {
+      if (!offline(e)||tries>=8) { if (user===who) jobTrouble(e); break; }
+      showJobs("Sending..."); await new Promise(go=>setTimeout(go,2500));   // the same id, so it can't pay twice
+    }
+  }
+  paying=false; if (user===who) { showPurse(); refreshPanel(); }
+}
+function showJobs(text) {
+  const q=bank?.jobs; $("jobs").hidden=!q; if (!q) return;
+  if (q.left<=0&&q.resets<=Date.now()&&Date.now()-askedBank>30000) { askedBank=Date.now(); loadBank(); }
+  const wait=q.resets-Date.now(), min=Math.ceil(wait/6e4);
+  $("job").textContent=job?"Stop":"Cat job"; $("job").hidden=!!text||paying||!job&&(q.left<=0||decor);
+  $("jobText").textContent=text||(job?JOB_TEXT[job.kind]:q.left>0?(decor?"":`${q.left} left today`):`More jobs in ${min>60?Math.ceil(wait/36e5)+" hours":Math.max(1,min)+" min"}`);
+}
+function updateJob(dt) {
+  const j=job; if (decor||title) return;
+  j.age+=dt;
+  if (h(j.x,j.y)===null||j.kind==="mouse"&&h(j.x,j.y)!==0) { const at=spotFor(j.kind); if (!at) { job=null; showJobs(); return; } Object.assign(j,at,{fx:at.x,fy:at.y,t:1}); }   // furniture was put on top of it
+  const cx=cat.fx+(cat.x-cat.fx)*cat.t, cy=cat.fy+(cat.y-cat.fy)*cat.t;
+  if (j.t<1) j.t=Math.min(1,j.t+dt/j.dur);
+  const mx=j.fx+(j.x-j.fx)*j.t, my=j.fy+(j.y-j.fy)*j.t, gap=Math.hypot(cx-mx,cy-my);
+  if (j.kind==="yarn" ? cat.t>=1&&cat.x===j.x&&cat.y===j.y : gap<.85) { finishJob(); return; }
+  if (j.chase&&cat.t>=1) { const p=reach(j.x,j.y); if (p) cat.path=p.slice(0,j.kind==="mouse"?1:99); }
+  if (j.kind!=="mouse"||j.t<1) return;
+  j.rest-=dt; if (j.rest>0) return;
+  const scared=gap<4, ways=[0,2,4,6].filter(d=>{ const x=j.x+DIRS[d][0], y=j.y+DIRS[d][1]; return h(x,y)===0&&!(x===cat.x&&y===cat.y); });
+  if (!ways.length) { j.rest=.3; return; }
+  const score=d=>scared ? Math.hypot(j.x+DIRS[d][0]-cx,j.y+DIRS[d][1]-cy)+Math.random()*.9 : Math.random()+(d===j.dir?.5:0);
+  const d=ways.map(w=>[score(w),w]).sort((a,b)=>b[0]-a[0])[0][1];
+  j.fx=j.x; j.fy=j.y; j.x+=DIRS[d][0]; j.y+=DIRS[d][1]; j.dir=d; j.t=0; j.dur=scared?.22:.4;
+  if (scared) { if (--j.puff<=0) { j.puff=6+Math.floor(Math.random()*4); j.rest=j.dur+.7; } } else { j.rest=Math.random()<.35?.5+Math.random():0; }   // out of breath now and then, so it can be caught
+}
+function placeCritter() { const j=job; j.wx=(j.fx+(j.x-j.fx)*j.t+.5)*T; j.wy=(j.fy+(j.y-j.fy)*j.t+.5)*T; j.z=h(j.x,j.y)??0; }
+function drawCritter(sc) {
+  const j=job, hop=j.kind==="yarn"&&j.age>6&&j.age%3<.4 ? Math.sin(j.age%3/.4*Math.PI)*3 : 0;      // yarn gives itself away after a while
+  const spr=critter(j.kind,j.kind==="yarn"?0:j.dir,j.kind==="yarn"?0:j.t<1?Math.floor(clock*14)%4:0);
+  blit(sc,spr,Math.round(j.wx-j.wy)+OX-SX,Math.round((j.wx+j.wy)/2-j.z-hop)+OY-SY,j.z+hop+1,light(j.wx,j.wy,j.z+3,.5));
+}
+function clickedCritter(ev) {
+  if (!job) return false; const [x,y]=pixelAt(ev);
+  return Math.hypot(x-(job.wx-job.wy+OX),(y-((job.wx+job.wy)/2-job.z-3+OY))*1.2)<9;
+}
+
 /* ---------- account ---------- */
 // Where the link in the confirmation email comes back to. Opened as a file, the page has no address, so Supabase uses its Site URL.
 const homeUrl=/^https?:$/.test(location.protocol) ? location.origin+location.pathname.replace(/index\.html$/,"") : null;
@@ -1014,13 +1119,13 @@ async function enterAccount(u) {
       must(await cloud.rpc("start_game",{player_name:(u.user_metadata?.name||"").trim()})); data=await next.load();
       if (!data) throw Object.assign(new Error("the new room did not arrive"),{code:"no_room"});
     }
-    user=u; store=next; bank=null; tab="bag"; play(data);
+    user=u; store=next; bank=job=null; tab="bag"; play(data);
     if (fresh) { arrangeLike(guestRoom()); notice("Your room is saved to your account."); }
     loadBank();
   } catch (e) { next.close(); accountTrouble(e); showTitleState(); }
 }
 function enterAsGuest() {
-  user=null; bank=null; tab="bag"; store=localStore; if (!localStore.data) localStore.data=newSave(); play(guestRoom());
+  user=null; bank=job=null; tab="bag"; store=localStore; if (!localStore.data) localStore.data=newSave(); play(guestRoom());
 }
 function play(data) {
   title=null; justVerified=false; document.body.classList.remove("title"); clearBubbles(); bubbleBox.setAttribute("aria-live","polite"); openSave(data); showAccount(); showPurse(); resize(); document.activeElement?.blur();
@@ -1081,7 +1186,7 @@ const SCENES=[                                          // each returns how long
   ()=>{ walkTo(6,0); return .5; }, ()=>{ walkTo(4,0); return .6; }, ()=>{ if (cat.pose==="sit") cat.pose="sleep"; return 6; }, ()=>{ walkTo(6,0); return .8; },
   ()=>{ walkTo(7,8); return 1; }, ()=>{ speak("야옹"); return 4; }];
 function openTitle() {
-  user=null; bank=null; showPurse(); store=demoStore; if (decor) setDecor(false); clearBubbles(); clearTimeout(noticeTimer); $("notice").hidden=true;
+  user=null; bank=job=null; showPurse(); store=demoStore; if (decor) setDecor(false); clearBubbles(); clearTimeout(noticeTimer); $("notice").hidden=true;
   openSave(demoSave()); hover=null; held.clear(); document.body.classList.add("title"); bubbleBox.setAttribute("aria-live","off"); setCreating(false); showTitleState(); resize();
   cat.x=cat.fx=7; cat.y=cat.fy=0; cat.dir=2;
   title={t:0,act:0,wait:1,drops:null};
@@ -1168,6 +1273,8 @@ canvas.addEventListener("pointerleave",()=>{ hover=hoverItem=null; });
 canvas.addEventListener("click",e=>{ say.blur(); if (title?.drops) return;
   if (carry) { moveCarry(e); drop(); return; }
   if (decor) { selected=itemUnder(e); refreshPanel(); return; }
+  if (clickedCritter(e)) { wake(); cat.goal=null; job.chase=true; return; }
+  if (job) job.chase=false;
   const p=pick(e); if (p) walkTo(p.x,p.y); });
 addEventListener("keydown",e=>{
   if (e.target===say) { if (e.key==="Escape") say.blur(); return; }
@@ -1192,7 +1299,7 @@ sitButton.addEventListener("click",()=>{ toggleSit(); sitButton.blur(); });
 document.getElementById("chat").addEventListener("submit",e=>{ e.preventDefault(); const t=say.value.trim(); if (t) { if (cat.pose==="sleep") cat.pose="sit"; cat.still=0; speak(t); say.value=""; } });
 
 $("tabBag").addEventListener("click",()=>setTab("bag")); $("tabShop").addEventListener("click",()=>setTab("shop"));
-$("fish").addEventListener("click",()=>{ if (!decor) setDecor(true); setTab("shop"); $("fish").blur(); }); $("gift").addEventListener("click",claimGift); $("buy").addEventListener("click",buy);
+$("fish").addEventListener("click",()=>{ if (!decor) setDecor(true); setTab("shop"); $("fish").blur(); }); $("gift").addEventListener("click",claimGift); $("job").addEventListener("click",()=>{ $("job").blur(); startJob(); }); $("buy").addEventListener("click",buy);
 $("placeIt").addEventListener("click",()=>{ const i=lastBought; lastBought=shopPick=null; if (i) pickUp(i); document.activeElement?.blur(); });
 $("bag").addEventListener("click",()=>{ setDecor(!decor); $("bag").blur(); }); $("close").addEventListener("click",()=>setDecor(false));
 $("account").addEventListener("click",async()=>{
@@ -1206,8 +1313,6 @@ $("switch").addEventListener("click",()=>cloud.auth.signOut({scope:"local"}));
 $("signForm").addEventListener("submit",e=>{ e.preventDefault(); submitSign(); });
 $("turn").addEventListener("click",rotate); $("away").addEventListener("click",putAway);
 $("move").addEventListener("click",()=>{ if (carry) cancelCarry(); else if (selected) pickUp(selected); document.activeElement?.blur(); });
-$("export").addEventListener("click",exportSave); $("import").addEventListener("click",()=>$("file").click());
-$("file").addEventListener("change",e=>{ const f=e.target.files[0]; e.target.value=""; if (f) importSave(f); });
 
 function resize() {                                     // whole device pixels only, so the art stays crisp
   const d=devicePixelRatio||1, room=canvas.parentElement;
@@ -1227,7 +1332,7 @@ function loop(now) {
   try { data=await store.load(); fresh=!data; }
   catch (e) {                                            // unreadable save: keep a copy, then start over
     try { const raw=localStorage.getItem(store.key); if (raw) { localStorage.setItem(store.key+"/unreadable",raw); fresh=true; } } catch {}
-    notice(fresh?"The saved room could not be read, so this is a new one.":"This browser is not saving. Use Save to file to keep your room.");
+    notice(fresh?"The saved room could not be read, so this is a new one.":"This browser is not saving your room. Sign in to keep it.");
   }
   if (fresh) store.replace(newSave()).catch(saveFailed); else if (!store.data) store.data=newSave();
   const held=$("notice").hidden?"":$("notice").textContent; openTitle(); if (held) notice(held);
