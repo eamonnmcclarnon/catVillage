@@ -29,8 +29,12 @@ button:active { transform:translateY(1px); }
 .bubble b { color:var(--clay); font-weight:400; }
 [hidden] { display:none !important; }
 #panel { position:fixed; right:16px; top:16px; bottom:72px; width:272px; display:flex; flex-direction:column; }
-#panel header { display:flex; align-items:center; justify-content:space-between; padding:4px 4px 4px 14px; background:var(--ink); color:var(--paper); }
-#panel h2,#panel h3 { font-size:12px; font-weight:400; } #panel h3 { color:var(--clay); }
+#panel header { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:4px 0 0 2px; background:var(--ink); color:var(--paper); }
+#purse { position:fixed; left:16px; top:92px; display:flex; align-items:center; gap:8px; } .title #purse { display:none; }
+.fish { image-rendering:pixelated; width:22px; height:12px; margin-right:7px; vertical-align:-1px; } #gift { background:var(--clay); color:#fff; box-shadow:inset -2px -2px #8a3719; } #giftWait { color:#b9b1c6; }
+#panel header button:not(#close) { flex:1; border:0; height:32px; background:#383347; color:#cfc6da; } #panel header [aria-pressed=true] { background:var(--paper) !important; color:var(--ink) !important; }
+.slot .fish { width:11px; height:6px; margin-right:4px; vertical-align:1px; } .slot .dear { color:#a79db5; } .slot[aria-pressed=true] { background:#fff8e6; border-color:var(--clay); } #shopTools .go { height:32px; margin-top:8px; }
+#panel h3 { font-size:12px; font-weight:400; } #panel h3 { color:var(--clay); }
 #close { background:none; border:0; color:inherit; padding:0 12px; height:32px; }
 #detail { padding:10px 14px 12px; min-height:118px; border-bottom:2px solid var(--ink); }
 #tools { display:flex; gap:6px; margin-top:8px; } #tools button { height:32px; padding:0 11px; }
@@ -59,7 +63,7 @@ button:active { transform:translateY(1px); }
 #notice { position:fixed; left:50%; bottom:72px; transform:translateX(-50%); padding:8px 14px; display:flex; align-items:center; gap:12px; max-width:92vw; }
 .decor #stage { right:288px; } .decor #help { display:none; }
 @media (max-width:760px) {
-  #panel { left:8px; right:8px; top:auto; width:auto; height:44vh; bottom:64px; } .decor #stage { right:0; bottom:calc(44vh + 64px); } .decor #sign { display:none; }
+  #panel { left:8px; right:8px; top:auto; width:auto; height:44vh; bottom:64px; } .decor #stage { right:0; bottom:calc(44vh + 64px); } .decor #sign,.decor #purse { display:none; } #purse { left:8px; top:84px; }
   #detail { min-height:0; padding:6px 14px 8px; } #slots { grid-template-columns:repeat(auto-fill,minmax(74px,1fr)); } #bar button { padding:0 7px; } #bar { gap:5px; }
  #help { display:none; } #bar { padding:0 8px; } #sign { left:8px; top:8px; } #sign h1 { font-size:24px; } #bar form { flex:1; } }
 </style>
@@ -67,13 +71,15 @@ button:active { transform:translateY(1px); }
 <body class="title">
 <main id="stage"><canvas id="room" aria-label="A cat's guest room. Click a spot to walk there, or use the arrow keys."></canvas></main>
 <header id="sign" class="plate"><h1>고양이마을</h1><p>Cat Village, <span id="roomNo">your room</span></p></header>
+<div id="purse" hidden><button id="fish" class="plate" type="button"></button><button id="gift" class="plate" type="button">Daily gift</button><span id="giftWait"></span></div>
 <div id="bubbles" aria-live="polite"></div>
 <aside id="panel" class="plate" aria-label="Inventory" hidden>
-  <header><h2>Inventory</h2><button id="close" type="button" aria-label="Close inventory">✕</button></header>
+  <header><button id="tabBag" type="button" aria-pressed="true">Inventory</button><button id="tabShop" type="button" aria-pressed="false">Shop</button><button id="close" type="button" aria-label="Close inventory">✕</button></header>
   <section id="detail"><h3 id="what"></h3><p id="tip"></p>
-    <div id="tools"><button id="turn" class="plate" type="button">Rotate</button><button id="move" class="plate" type="button">Move</button><button id="away" class="plate" type="button">Put away</button></div></section>
+    <div id="tools"><button id="turn" class="plate" type="button">Rotate</button><button id="move" class="plate" type="button">Move</button><button id="away" class="plate" type="button">Put away</button></div>
+    <div id="shopTools" hidden><button id="buy" class="plate go" type="button"></button><button id="placeIt" class="plate go" type="button">Place it now</button></div></section>
   <div id="slots"></div><p id="empty" hidden>Everything you own is out in the room.</p>
-  <footer><button id="export" class="plate" type="button">Save to file</button><button id="import" class="plate" type="button">Load file</button><input id="file" type="file" accept=".json,application/json" hidden></footer>
+  <footer id="panelFoot"><button id="export" class="plate" type="button">Save to file</button><button id="import" class="plate" type="button">Load file</button><input id="file" type="file" accept=".json,application/json" hidden></footer>
 </aside>
 <section id="title" aria-label="Start">
   <h1 id="logo"><canvas id="logoArt" aria-hidden="true"></canvas><span class="sr" lang="ko">고양이마을</span><span id="logoEn">Cat Village</span></h1>
@@ -350,6 +356,26 @@ define("bookcase",{name:"Bookcase",w:2,tiles:[null,null],line:"책이다!"},[box
   if (u<0||u>26||v<0||shelf>2||q>11) return null;
   return q>7+rnd(n,shelf)*4||rnd(n,shelf+9)>.86 ? [52,30,34] : mod(u,2.5)<.7 ? [70,40,40] : spines[Math.floor(rnd(n,shelf+3)*6)]; }})]);
 
+// Only sold in the shop
+const scroll=(x,y,z,nx,ny)=>{                              // one mountain landscape painted across the whole screen
+  if (ny!==1) return null;
+  if (z<3||z>34||mod(x-1,7.5)<.9) return C.dark;
+  if ((x-24)**2+(z-27)**2<9) return C.clay;
+  const far=16+Math.sin(x*.42)*4+Math.sin(x*.9+1)*1.5, near=9+Math.sin(x*.55+2)*3;
+  return z<near ? [74,104,104] : z<far ? [138,166,160] : z<far+1.2 ? [188,204,190] : [240,230,206]; };
+define("folding_screen",{name:"Folding screen",w:2,tiles:[null,null],line:"멋지다!"},[0,1,2,3].map(n=>box(1+n*7.5,n%2?8:5,0,7.5,1.8,36,C.dark,{tex:scroll,part:n+1})));
+define("moon_jar",{name:"Moon jar",tiles:[null],layer:"small",line:"달항아리"},[
+  cone(8,8,0,2.8,3.4,1.5,"#d9d4c6"), ball(8,8,6.4,5.6,5.6,5.4,"#f4f0e6"), cone(8,8,11,2.6,3,1.6,"#e6e1d4"), cone(8,8,12.2,2,2,.5,"#6f6a62")]);
+define("paper_lantern",{name:"Paper lantern",tiles:[null],act:"lamp",glow:12},[
+  box(3,3,0,10,10,1.6,C.dark), box(3.6,3.6,1.6,8.8,8.8,13,C.cream,{shade:1,tex:(x,y,z,nx,ny)=>{ const u=nx?y:x; return u<4.6||u>11.4||Math.abs(u-8)<.5||Math.abs(z-6)<.5||Math.abs(z-10.5)<.5 ? [122,74,50] : null; }}), box(3,3,14.6,10,10,1.5,C.dark), box(7,7,16,2,2,1.4,C.wood)]);
+define("scratching_post",{name:"Scratching post",tiles:[null],line:"벅벅"},[
+  box(2,2,0,12,12,2,C.celadon), cone(8,8,2,2.8,2.8,19,C.pale,{tex:rope,part:1}), cone(8,8,21,4,4,1.8,C.celadon,{part:2}), cone(12.4,12.4,6,.4,.4,15,C.cream,{part:3}), ball(12.4,12.4,6,1.8,1.8,1.8,C.clay,{part:4})]);
+define("floor_bed",{name:"Floor bed",d:2,tiles:[5,4],seat:1,bed:1,face:1},[
+  box(1,1,0,14,30,2.6,C.cream), box(.6,12,1,14.8,19,3.2,"#6f86b8",{part:1,tex:(x,y,z,a,b,c)=>c&&y<14.5?[240,226,196]:Math.abs(mod(x,5)-2.5)+Math.abs(mod(y,5)-2.5)<1.1&&c?[168,184,216]:null}), box(3,2.5,2.6,10,6.5,2.4,"#c25f45",{part:2})]);
+const treetop=[]; for (let i=0;i<9;i++) { const a=i*2.4, q=2.5+(i%3)*1.6; treetop.push(ball(8+Math.cos(a)*q,8+Math.sin(a)*q,23+(i%4)*2.6,4,4,3,["#7d9a4a","#5f8140","#94ab56"][i%3],{part:i+1})); }
+define("persimmon_tree",{name:"Persimmon tree",tiles:[null],line:"감이다!"},[cone(8,8,0,4,5.4,7,"#4d5f86"), cone(8,8,7,5.8,5.8,1.6,"#60749e"), cone(8,8,8.4,4.6,4.6,.6,C.dark), cone(8,8,9,1.4,.9,14,C.wood), ...treetop,
+  ...[[12.6,9.5,23],[9.5,13,25],[13,12.6,28],[5,13.4,22],[13.6,5,24]].map(([x,y,z])=>ball(x,y,z,1.7,1.7,1.6,"#f0802f",{part:20}))]);
+
 /* ---------- saved data ----------
    Three tables, shaped like the Supabase schema in supabase/schema.sql:
      profiles  id, name
@@ -381,6 +407,7 @@ const must=({data,error})=>{ if (error) throw error; return data; };
 const offline=e=>!e.code&&!(e.status>0);                 // never reached the server
 
 // Changes are kept in this browser first and then sent, so nothing is lost if the connection drops.
+// The server lets a player move furniture they own. New furniture and fish only come from start_game, claim_daily_gift and buy_item.
 class AccountStore {
   constructor(id) {
     this.id=id; this.cache=new LocalStore("cat-village/account/"+id); this.key=this.cache.key+"/unsent"; this.wait=2000;
@@ -418,35 +445,16 @@ class AccountStore {
     while (this.unsent.length) {
       const batch=this.unsent; this.unsent=[];
       try {
-        for (const table of ["profiles","rooms","items"]) {
-          const ids=new Set(batch.filter(b=>b[0]===table).map(b=>b[1])), rows=this.cache.data[table].filter(o=>ids.has(o.id)).map(({number,...o})=>o);   // the database owns room numbers
-          if (rows.length) must(await cloud.from(table).upsert(rows));
-        }
-        if (batch.some(b=>b[0]==="prune")) for (const table of ["items","rooms"]) {      // after a full replace: remove what is no longer there
-          const keep=new Set(this.cache.data[table].map(o=>o.id)), extra=must(await cloud.from(table).select("id").eq("owner_id",this.id)).map(o=>o.id).filter(id=>!keep.has(id));
-          for (let i=0;i<extra.length;i+=100) must(await cloud.from(table).delete().in("id",extra.slice(i,i+100)));
+        const ids=new Set(batch.filter(b=>b[0]==="items").map(b=>b[1])), rows=this.cache.data.items.filter(o=>ids.has(o.id));
+        for (let i=0;i<rows.length;i+=200) {
+          const part=rows.slice(i,i+200), {error}=await cloud.rpc("place_items",{changes:part.map(({id,room_id,x,y,rot,state})=>({id,room_id,x,y,rot,state}))});
+          if (error?.code==="PGRST202") must(await cloud.from("items").upsert(part)); else if (error) throw error;   // PGRST202: 003-economy.sql hasn't been run yet
         }
       } catch (e) { for (const b of batch) if (!this.unsent.some(o=>o[0]===b[0]&&o[1]===b[1])) this.unsent.push(b); this.note(); throw e; }
       this.note();
     }
   }
-  // Swap the whole save. New rows go in before old ones are removed, so a failure can't empty the account.
-  async replace(data) {
-    await this.busy; await this.cache.replace(data).catch(()=>{ this.cache.data=structuredClone(data); });
-    this.unsent=[...["profiles","rooms","items"].flatMap(t=>data[t].map(o=>[t,o.id])),["prune",""]]; this.note();
-    const sent=this.send(); this.busy=sent.catch(()=>this.retry()).finally(()=>{ this.busy=null; }); await sent;
-  }
   close() { this.closed=true; clearTimeout(this.timer); }
-}
-// Rewrite a save so it belongs to this account. Rows get new ids, because the old ones may exist in another account.
-// An account that already has a room keeps it, number included, and only its contents change.
-function adopt(data, id, name, home) {
-  if (data.profiles[0].id===id&&(!home||data.rooms[0].id===home.id)) return data;
-  const d=structuredClone(data), rooms=new Map(d.rooms.map((o,n)=>[o.id,home&&!n?home.id:uid()]));
-  const row=(o,keys)=>Object.fromEntries(keys.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]));
-  return { version:1, profiles:[{...row(d.profiles[0],["name","created_at"]),id,...(name?{name}:{})}],
-    rooms:d.rooms.map((o,n)=>home&&!n ? {...home} : {...row(o,["name","cols","rows","created_at"]),id:rooms.get(o.id),owner_id:id}),
-    items:d.items.map(o=>({...row(o,["type","x","y","rot","state","created_at","updated_at"]),id:uid(),owner_id:id,room_id:rooms.get(o.room_id)??null})) };
 }
 const uid=()=>crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
 function checkSave(d) {
@@ -537,7 +545,7 @@ function rebuild() {
     things.push({...t,g,z,item:i,face:((t.face||0)+i.rot*2)%8,tiles:layer==="flat"?[]:cs.map(c=>[c.x,c.y])});
     if (layer!=="flat") for (const c of cs) { height[c.y][c.x]=c.h; owner[c.y][c.x]=g; }
     prims.push(...shapesOf(i.type,i.rot,i.x*T,i.y*T,z,g,isOn(i)));
-    if (t.act==="lamp"&&isOn(i)) lamps.push([i.x*T+8,i.y*T+8,z+36]);
+    if (t.act==="lamp"&&isOn(i)) lamps.push([i.x*T+8,i.y*T+8,z+(t.glow??36)]);
   }
   sceneCache=null;
 }
@@ -665,7 +673,7 @@ function arrive() {
     cat.dir=DIRS.findIndex(([a,b])=>a===g.x-cat.x&&b===g.y-cat.y);
     const t=thingAt(g.x,g.y);
     if (t?.act==="lamp") { t.item.state={...t.item.state,on:!isOn(t.item)}; commit([t.item]); } else if (t?.line) speak(t.line);
-  } else { const t=thingAt(cat.x,cat.y); if (t?.seat) { cat.dir=t.face; cat.pose="sit"; } }
+  } else { const t=thingAt(cat.x,cat.y); if (t?.seat) { cat.dir=t.face; cat.pose=t.bed?"sleep":"sit"; } }
 }
 function toggleSit() { if (cat.t<1||cat.path.length) { cat.path=[]; cat.goal=null; cat.wantSit=true; return; } cat.still=0; cat.pose = cat.pose==="stand" ? "sit" : "stand"; }
 
@@ -866,7 +874,7 @@ function putAway() {
   commit(all);
 }
 function setDecor(on) {
-  if (carry) cancelCarry(); decor=on; selected=hoverItem=hover=null; held.clear();
+  if (carry) cancelCarry(); decor=on; tab="bag"; selected=hoverItem=hover=shopPick=lastBought=null; held.clear();
   document.body.classList.toggle("decor",on); $("panel").hidden=!on; $("bag").setAttribute("aria-expanded",on);
   refreshPanel(); resize();
 }
@@ -879,6 +887,10 @@ function thumb(item) {
 }
 function refreshPanel() {
   if (!decor) return;
+  if (carry||selected) tab="bag";
+  $("tabBag").setAttribute("aria-pressed",tab==="bag"); $("tabShop").setAttribute("aria-pressed",tab==="shop"); $("panelFoot").hidden=tab==="shop";
+  const keep=$("slots").scrollTop; if (tab==="shop") { refreshShop(); $("slots").scrollTop=keep; return; }
+  $("shopTools").hidden=true; $("empty").textContent="Everything you own is out in the room.";
   const groups=new Map(); for (const i of known()) if (i.room_id===null&&i!==carry?.item) { if (!groups.has(i.type)) groups.set(i.type,[]); groups.get(i.type).push(i); }
   $("slots").replaceChildren(...[...groups.values()].map(list=>{
     const b=document.createElement("button"), t=CATALOG[list[0].type]; b.type="button"; b.className="slot"; b.title=t.name;
@@ -901,10 +913,86 @@ function openSave(data) {
   let best=1e9; for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++) if (h(x,y)===0) { const m=Math.hypot(x-7,y-2); if (m<best) { best=m; cat.x=cat.fx=x; cat.y=cat.fy=y; } }
   stopCat(); cat.t=1; cat.pose="stand"; cat.still=0; refreshPanel();
 }
+function arrangeLike(data) {
+  const mine=known(), left=new Set(mine); let missing=0;
+  const plan=data.items.filter(i=>i.room_id===data.rooms[0].id).map(i=>({type:i.type,x:i.x,y:i.y,rot:i.rot,state:i.state}));
+  for (const i of mine) i.room_id=i.x=i.y=null;
+  for (const p of plan) {
+    const i=[...left].find(o=>o.type===p.type); if (!i) { missing++; continue; }
+    left.delete(i); Object.assign(i,{room_id:room.id,x:p.x,y:p.y,rot:p.rot,state:structuredClone(p.state)});
+  }
+  openSave(save); commit(mine); return missing;
+}
 async function importSave(file) {
   let data; try { data=checkSave(JSON.parse(await file.text())); } catch { notice("That file isn't a Cat Village save."); return; }
-  const before=structuredClone(save), use=d=>{ openSave(user?adopt(d,user.id,save.profiles[0].name,room):d); store.replace(save).catch(e=>user?accountTrouble(e):saveFailed()); };
+  const before=structuredClone(save);
+  if (user) {                                            // an account keeps what it owns, so a file can only rearrange it
+    const missing=arrangeLike(data);
+    notice("Room arranged like the file."+(missing?` ${missing} ${missing===1?"piece":"pieces"} you don't own left out.`:""),()=>arrangeLike(before)); return;
+  }
+  const use=d=>{ openSave(d); store.replace(save).catch(saveFailed); };
   use(data); notice("Room loaded from file.",()=>use(before));
+}
+
+/* ---------- fish and the shop ----------
+   Balances and prices live in Supabase. This page only shows them and asks; the server decides. */
+let bank=null, tab="bag", shopPick=null, lastBought=null, asking=null, buying=false;   // bank: {fish, gift, prices} once loaded
+const FISH=["...ooooo..o",".ooooooo.oo","ooxoooooooo","ooooooooooo",".ooooooo.oo","...ooooo..o"];
+function fishIcon() {
+  const c=document.createElement("canvas"), g=c.getContext("2d"); c.width=11; c.height=6; c.className="fish"; c.setAttribute("aria-hidden","true");
+  FISH.forEach((line,y)=>[...line].forEach((q,x)=>{ if (q!==".") { g.fillStyle=q==="x"?"#17151f":y<2?"#f09a4e":"#cc6540"; g.fillRect(x,y,1,1); } })); return c;
+}
+async function loadBank() {
+  const who=user;
+  try {
+    const [wallet,shop]=(await Promise.all([cloud.from("wallets").select("*").eq("owner_id",who.id).maybeSingle(), cloud.from("shop_items").select("*").eq("for_sale",true).order("sort")])).map(must);
+    if (user!==who||!wallet) return;
+    bank={fish:wallet.fish,gift:Date.parse(wallet.next_gift_at),prices:new Map(shop.filter(o=>CATALOG[o.type]).map(o=>[o.type,o.price]))};
+  } catch (e) { console.warn("Shop:",e.message); if (user===who) bank=null; }
+  showPurse(); refreshPanel();
+}
+function showPurse() {
+  $("purse").hidden=!bank; if (!bank) return;
+  $("fish").replaceChildren(fishIcon(),String(bank.fish)); $("fish").setAttribute("aria-label",`${bank.fish} fish. Open the shop`);
+  const wait=bank.gift-Date.now(), hours=Math.ceil(wait/36e5), min=Math.ceil(wait/6e4);
+  $("gift").hidden=wait>0; $("giftWait").hidden=wait<=0; $("giftWait").textContent=min>60?`Next gift in ${hours} hours`:`Next gift in ${min} min`;
+}
+setInterval(()=>{ if (bank) showPurse(); },20000);
+async function claimGift() {
+  const who=user; $("gift").disabled=true;
+  try {
+    const [got]=must(await cloud.rpc("claim_daily_gift")); if (user!==who||!bank) return;
+    bank.fish=got.fish; bank.gift=Date.parse(got.next_gift_at); notice(got.gained?`Daily gift: ${got.gained} fish.`:"You already have today's gift.");
+  } catch (e) { notice(offline(e)?"Can't reach the server. Try again in a moment.":"The gift didn't arrive: "+e.message); }
+  finally { $("gift").disabled=false; showPurse(); refreshPanel(); }
+}
+async function buy() {
+  if (buying||!bank||!shopPick) return;
+  const who=user, type=shopPick, price=bank.prices.get(type); buying=true; refreshPanel();
+  if (asking?.type!==type) asking={type,id:uid()};       // kept until the server answers, so asking again can't charge twice
+  try {
+    const got=must(await cloud.rpc("buy_item",{item_type:type,shown_price:price,purchase_id:asking.id})); asking=null;
+    if (user!==who) return;
+    if (!save.items.some(i=>i.id===got.item.id)) save.items.push(got.item);
+    if (store.cache.data&&!store.cache.data.items.some(i=>i.id===got.item.id)) store.cache.put("items",[got.item]).catch(()=>{});
+    bank.fish=got.fish; lastBought=save.items.find(i=>i.id===got.item.id);
+  } catch (e) {
+    if (offline(e)) notice("No answer from the shop. Press Buy again: you won't be charged twice.");
+    else { asking=null; notice(e.message==="Not enough fish"?"You don't have enough fish for that.":e.message==="Price changed"||e.message==="Not for sale"?"The shop has just changed. Have another look.":"The shop couldn't sell that: "+e.message); await loadBank(); }
+  } finally { buying=false; showPurse(); refreshPanel(); }
+}
+function setTab(t) { if (carry) cancelCarry(); tab=t; selected=hoverItem=shopPick=lastBought=null; refreshPanel(); if (t==="shop"&&user) loadBank(); }
+function refreshShop() {
+  const p=bank?.prices.get(shopPick), short=p===undefined?0:p-(bank?.fish||0), done=lastBought&&lastBought.room_id===null;
+  $("tools").hidden=true; $("empty").hidden=!!bank; $("empty").textContent=user?"The shop isn't open right now.":"The shop needs an account, so your fish and furniture are kept safe.";
+  $("shopTools").hidden=!(done||p!==undefined); $("buy").hidden=!!done; $("placeIt").hidden=!done;
+  $("what").textContent=done?CATALOG[lastBought.type].name:p!==undefined?CATALOG[shopPick].name:bank?`You have ${bank.fish} fish`:"Shop";
+  $("tip").textContent=done?"It's yours, and it's in your inventory.":p!==undefined?(short>0?`${p} fish. You need ${short} more.`:`${p} fish. You have ${bank.fish}.`):bank?"Pick something to see its price.":"";
+  $("buy").disabled=buying||short>0; $("buy").textContent=buying?"One moment...":`Buy for ${p} fish`;
+  $("slots").replaceChildren(...(bank?[...bank.prices]:[]).map(([type,price])=>{
+    const b=document.createElement("button"), tag=document.createElement("span"); b.type="button"; b.className="slot"; b.title=CATALOG[type].name; b.setAttribute("aria-label",`${CATALOG[type].name}, ${price} fish`); b.setAttribute("aria-pressed",type===shopPick);
+    tag.append(fishIcon(),String(price)); if (price>bank.fish) tag.className="dear"; b.append(thumb({type,rot:0,state:{}}),tag);
+    b.addEventListener("click",()=>{ shopPick=type; lastBought=null; refreshPanel(); }); return b; }));
 }
 
 /* ---------- account ---------- */
@@ -915,22 +1003,27 @@ let creating=false, signedIn=null;                     // signedIn: the person t
 function tell(text) { if (title) $("signMsg").textContent=text; else notice(text); }
 function accountTrouble(e) {
   console.warn("Account:",e.code||"",e.message);
-  tell(e.code==="PGRST205"||e.code==="42P01" ? "The Supabase tables don't exist yet. Run supabase/schema.sql first." : offline(e) ? "Can't reach your account right now. Try again in a moment." : "Your account could not be saved or opened: "+e.message);
+  tell(e.code==="PGRST202" ? "Supabase needs an update before new players can join. Run supabase/003-economy.sql first." : e.code==="PGRST205"||e.code==="42P01" ? "The Supabase tables don't exist yet. Run supabase/schema.sql first." : offline(e) ? "Can't reach your account right now. Try again in a moment." : "Your account could not be saved or opened: "+e.message);
 }
 const guestRoom=()=>localStore.data ? structuredClone(localStore.data) : newSave();
 async function enterAccount(u) {
   signedIn=u; const next=new AccountStore(u.id);
   try {
-    let data=await next.load(), fresh=!data;
-    if (fresh) { data=adopt(guestRoom(),u.id,(u.user_metadata?.name||"").trim().slice(0,40)); await next.replace(data); data=await next.load().catch(()=>null)||data; }   // read back for the room number
-    user=u; store=next; play(data); if (fresh) notice("Your room is saved to your account.");
+    let data=await next.load(); const fresh=!data;
+    if (fresh) {
+      must(await cloud.rpc("start_game",{player_name:(u.user_metadata?.name||"").trim()})); data=await next.load();
+      if (!data) throw Object.assign(new Error("the new room did not arrive"),{code:"no_room"});
+    }
+    user=u; store=next; bank=null; tab="bag"; play(data);
+    if (fresh) { arrangeLike(guestRoom()); notice("Your room is saved to your account."); }
+    loadBank();
   } catch (e) { next.close(); accountTrouble(e); showTitleState(); }
 }
 function enterAsGuest() {
-  user=null; store=localStore; if (!localStore.data) localStore.data=newSave(); play(guestRoom());
+  user=null; bank=null; tab="bag"; store=localStore; if (!localStore.data) localStore.data=newSave(); play(guestRoom());
 }
 function play(data) {
-  title=null; justVerified=false; document.body.classList.remove("title"); clearBubbles(); bubbleBox.setAttribute("aria-live","polite"); openSave(data); showAccount(); resize(); document.activeElement?.blur();
+  title=null; justVerified=false; document.body.classList.remove("title"); clearBubbles(); bubbleBox.setAttribute("aria-live","polite"); openSave(data); showAccount(); showPurse(); resize(); document.activeElement?.blur();
 }
 function leaveAccount() { store.close?.(); user=signedIn=null; justVerified=false; openTitle(); }
 function showAccount() { $("account").textContent=user?"Sign out":"Sign in"; $("account").title=user?.email||""; }
@@ -988,7 +1081,7 @@ const SCENES=[                                          // each returns how long
   ()=>{ walkTo(6,0); return .5; }, ()=>{ walkTo(4,0); return .6; }, ()=>{ if (cat.pose==="sit") cat.pose="sleep"; return 6; }, ()=>{ walkTo(6,0); return .8; },
   ()=>{ walkTo(7,8); return 1; }, ()=>{ speak("야옹"); return 4; }];
 function openTitle() {
-  user=null; store=demoStore; if (decor) setDecor(false); clearBubbles(); clearTimeout(noticeTimer); $("notice").hidden=true;
+  user=null; bank=null; showPurse(); store=demoStore; if (decor) setDecor(false); clearBubbles(); clearTimeout(noticeTimer); $("notice").hidden=true;
   openSave(demoSave()); hover=null; held.clear(); document.body.classList.add("title"); bubbleBox.setAttribute("aria-live","off"); setCreating(false); showTitleState(); resize();
   cat.x=cat.fx=7; cat.y=cat.fy=0; cat.dir=2;
   title={t:0,act:0,wait:1,drops:null};
@@ -1098,6 +1191,9 @@ addEventListener("blur",()=>held.clear()); say.addEventListener("focus",()=>held
 sitButton.addEventListener("click",()=>{ toggleSit(); sitButton.blur(); });
 document.getElementById("chat").addEventListener("submit",e=>{ e.preventDefault(); const t=say.value.trim(); if (t) { if (cat.pose==="sleep") cat.pose="sit"; cat.still=0; speak(t); say.value=""; } });
 
+$("tabBag").addEventListener("click",()=>setTab("bag")); $("tabShop").addEventListener("click",()=>setTab("shop"));
+$("fish").addEventListener("click",()=>{ if (!decor) setDecor(true); setTab("shop"); $("fish").blur(); }); $("gift").addEventListener("click",claimGift); $("buy").addEventListener("click",buy);
+$("placeIt").addEventListener("click",()=>{ const i=lastBought; lastBought=shopPick=null; if (i) pickUp(i); document.activeElement?.blur(); });
 $("bag").addEventListener("click",()=>{ setDecor(!decor); $("bag").blur(); }); $("close").addEventListener("click",()=>setDecor(false));
 $("account").addEventListener("click",async()=>{
   $("account").blur(); if (!user) { openTitle(); return; }
