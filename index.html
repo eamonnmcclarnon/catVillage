@@ -30,7 +30,8 @@ button:active { transform:translateY(1px); }
 [hidden] { display:none !important; }
 #panel { position:fixed; right:16px; top:16px; bottom:72px; width:272px; display:flex; flex-direction:column; }
 #panel header { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:4px 0 0 2px; background:var(--ink); color:var(--paper); }
-#purse { position:fixed; left:16px; top:92px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:300px; } #jobs { flex-basis:100%; display:flex; align-items:center; gap:8px; } #jobText { color:#d9d2e3; } .title #purse { display:none; }
+#purse { position:fixed; left:16px; top:92px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:300px; } #jobs,#visit { flex-basis:100%; display:flex; align-items:center; gap:8px; } #jobText,#hallText { color:#d9d2e3; } .inhall #fish,.inhall #gift,.inhall #giftWait,.inhall #jobs,.inhall #bag { display:none; }
+#tags { position:fixed; inset:0 0 56px; pointer-events:none; overflow:hidden; } .tag { position:absolute; left:0; top:0; padding:0 5px; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:16px; background:var(--ink); color:var(--paper); } .tag.me { color:#f2b84b; } .title #purse { display:none; }
 .fish { image-rendering:pixelated; width:22px; height:12px; margin-right:7px; vertical-align:-1px; } #gift { background:var(--clay); color:#fff; box-shadow:inset -2px -2px #8a3719; } #giftWait { color:#b9b1c6; }
 #panel header button:not(#close) { flex:1; border:0; height:32px; background:#383347; color:#cfc6da; } #panel header [aria-pressed=true] { background:var(--paper) !important; color:var(--ink) !important; }
 .slot .fish { width:11px; height:6px; margin-right:4px; vertical-align:1px; } .slot .dear { color:#a79db5; } .slot[aria-pressed=true] { background:#fff8e6; border-color:var(--clay); } #shopTools .go { height:32px; margin-top:8px; }
@@ -70,10 +71,11 @@ button:active { transform:translateY(1px); }
 </head>
 <body class="title">
 <main id="stage"><canvas id="room" aria-label="A cat's guest room. Click a spot to walk there, or use the arrow keys."></canvas></main>
-<header id="sign" class="plate"><h1>고양이마을</h1><p>Cat Village, <span id="roomNo">your room</span></p></header>
+<header id="sign" class="plate"><h1 id="placeName">고양이마을</h1><p id="roomNo">Cat Village</p></header>
 <div id="purse" hidden><button id="fish" class="plate" type="button"></button><button id="gift" class="plate" type="button">Daily gift</button><span id="giftWait"></span>
+  <div id="visit" hidden><button id="goHall" class="plate" type="button">마을회관</button><span id="hallText"></span></div>
   <div id="jobs" hidden><button id="job" class="plate" type="button">Cat job</button><span id="jobText" role="status"></span></div></div>
-<div id="bubbles" aria-live="polite"></div>
+<div id="tags" aria-hidden="true"></div><div id="bubbles" aria-live="polite"></div>
 <aside id="panel" class="plate" aria-label="Inventory" hidden>
   <header><button id="tabBag" type="button" aria-pressed="true">Inventory</button><button id="tabShop" type="button" aria-pressed="false">Shop</button><button id="close" type="button" aria-label="Close inventory">✕</button></header>
   <section id="detail"><h3 id="what"></h3><p id="tip"></p>
@@ -115,8 +117,8 @@ button:active { transform:translateY(1px); }
    the distance along it equal to z. "Depth" below is therefore just the
    height of whatever the pixel hit, and the larger one is in front.
    ------------------------------------------------------------------ */
-const T = 16, COLS = 10, ROWS = 10, WALL = 64;
-const W = 340, H = 250, OX = 170, OY = 76;
+const T = 16, WALL = 64;
+let COLS = 10, ROWS = 10, W = 340, H = 250, OX = 170, OY = 76;      // the place on screen, changed by setPlace
 
 /* ---------- shapes ---------- */
 const hex = c => [parseInt(c.slice(1,3),16), parseInt(c.slice(3,5),16), parseInt(c.slice(5,7),16)];
@@ -184,7 +186,13 @@ function draw(prims, w, h, ox, oy, opt={}) {
       if (t!==null && t>depth[k]) { depth[k]=t; id[k]=i; nrm.set(N,k*3); }
     }
   });
-  const rgb=new Float32Array(n*3), group=new Int16Array(n).fill(-1), casters=opt.shadows ? prims.filter(p=>p.g>0&&!p.flat) : [];
+  const rgb=new Float32Array(n*3), group=new Int16Array(n).fill(-1), casters=new Map();
+  if (opt.shadows) for (const p of prims) {               // which shapes could throw a shadow on each tile
+    if (!(p.g>0)||p.flat) continue;
+    const r=p.k===1?Math.max(p.r0,p.r1):p.k===2?Math.max(p.a,p.b):0, top=p.k===2?p.z+p.e:p.Z;
+    const x0=p.x-r, x1=(p.k?p.x+r:p.X)+top*.36, y0=p.y-r-top*.54, y1=p.k?p.y+r:p.Y;
+    for (let b=Math.floor(y0/T);b<=Math.floor(y1/T);b++) for (let a=Math.floor(x0/T);a<=Math.floor(x1/T);a++) { const k=b*999+a; if (!casters.has(k)) casters.set(k,[]); casters.get(k).push(p); }
+  }
   for (let k=0;k<n;k++) {
     if (id[k]<0) continue;
     const p=prims[id[k]], x=k%w, y=(k/w)|0, sx=x+.5-ox, sy=y+.5-oy, z=depth[k], px=sx/2+sy+z, py=sy-sx/2+z;
@@ -194,8 +202,8 @@ function draw(prims, w, h, ox, oy, opt={}) {
     if (p.lit) s=1;
     else if (p.k===0) s = nz ? 1 : ny ? (p.wall?.98:.8) : (p.wall?.86:.63);
     else { const l=nx*SUN[0]+ny*SUN[1]+nz*SUN[2]; s = l>.82?1.08 : l>.45?.97 : l>.05?.82 : .66; }
-    if (casters.length && !p.lit && (p.g===0||p.flat) && nz===1) {
-      for (const q of casters) if (hit(q,px,py,z,SUN[0],SUN[1],SUN[2])>0.05) { s*=.76; break; }
+    if (casters.size && !p.lit && (p.g===0||p.flat) && nz===1) {
+      for (const q of casters.get(Math.floor(py/T)*999+Math.floor(px/T))||[]) if (hit(q,px,py,z,SUN[0],SUN[1],SUN[2])>0.05) { s*=.76; break; }
     }
     const cool=(1-Math.min(1,s))*.22;
     let r=c[0]*s, g=c[1]*s, b=c[2]*(s+cool);
@@ -376,6 +384,83 @@ const treetop=[]; for (let i=0;i<9;i++) { const a=i*2.4, q=2.5+(i%3)*1.6; treeto
 define("persimmon_tree",{name:"Persimmon tree",tiles:[null],line:"감이다!"},[cone(8,8,0,4,5.4,7,"#4d5f86"), cone(8,8,7,5.8,5.8,1.6,"#60749e"), cone(8,8,8.4,4.6,4.6,.6,C.dark), cone(8,8,9,1.4,.9,14,C.wood), ...treetop,
   ...[[12.6,9.5,23],[9.5,13,25],[13,12.6,28],[5,13.4,22],[13.6,5,24]].map(([x,y,z])=>ball(x,y,z,1.7,1.7,1.6,"#f0802f",{part:20}))]);
 
+/* ---------- the village hall (마을회관) ----------
+   A fixed place with its own furniture, drawn from the same kind of catalog. None of it is sold in the shop. */
+const HC=22, HR=18, HW=92, red=hex("#a8402f"), redD=hex("#7c2c26"), jade=hex("#3f8f7a"), jadeD=hex("#2a6660"), navy=hex("#2f4a86"), hanji=hex("#f2e6c8"), gold=hex("#e9bd5a"), soot=hex("#3a2b30");
+const hallShell=[], hallSet=(...ps)=>{ for (const p of ps) hallShell.push({g:0,...p}); };
+const maru=(x,y,z,nx,ny,nz)=>{                            // wooden floor: long boards held between beams
+  if (nz!==1) return redD; const beam=mod(x,64), u=mod(y,8), n=Math.floor(y/8), m=Math.floor(x/64);
+  if (beam<6) return beam<1||beam>=5?[126,82,54]:[168,116,74];
+  return u<1?[150,102,66]:mix([204,152,100],[184,130,82],rnd(m*5+1,n*3+2)); };
+const dancheong=(u,z)=>{                                  // the painted beam under the roof, z 0 to 14
+  if (z<1.2||z>12.8) return hanji; if (z<2.4||z>11.6) return red;
+  const a=mod(u,32)-16, r=Math.hypot(a,z-7); if (r<1.5) return gold; if (r<3) return red; if (r<4.3) return hanji;
+  const b=Math.abs(Math.abs(a)-10), c=Math.abs(z-7); return b+c<2?gold:b+c<3.4?navy:b+c<4.4?hanji:mod(u+Math.floor(z),16)<1?jadeD:jade; };
+const lattice=(u,v,w,t)=>{                                // papered door with thin slats; u across, v up
+  if (u<1.5||u>w-1.5||v<1.5||v>t-1.5) return C.wood; if (v<11) return v>9.5?C.wood:[150,96,64];
+  const m=(v-11)/(t-12.5); return mod(u-1.5,3)<1||(m<.14||m>.86||Math.abs(m-.5)<.1)&&mod(v,3)<1 ? [170,122,84] : [250,238,206]; };
+const hallWall=(side)=>(x,y,z,nx,ny,nz)=>{
+  if (nz===1) return soot; if (side?nx===1:ny===1) return redD; const long=side?x:y, bay=side?88:72, u=mod(long,bay), n=Math.floor(long/bay);
+  if (z>HW-4) return mod(long,8)<5&&z<HW-1?jadeD:redD;
+  if (z>HW-18) return dancheong(long,z-HW+18);
+  if (z<3) return soot; const doors=side?n===0:n%2===1, a=(bay-52)/2;
+  if (doors&&u>a&&u<a+52&&z<56) return lattice(mod(u-a,26),z-3,26,53);
+  if (z<18) return mod(z-3,7.5)<1?[112,70,50]:[150,98,66]; if (z<20) return redD;
+  return hanji; };
+hallSet(box(0,0,-7,HC*T,HR*T,7,"#cda271",{tex:maru}), box(-5,-5,-7,5,HR*T+5,HW+7,hanji,{wall:1,tex:hallWall(0)}), box(-5,-5,-7,HC*T+5,5,HW+7,hanji,{wall:1,tex:hallWall(1)}));
+for (let y=0;y<=HR*T;y+=72) hallSet(box(0,Math.min(y-3,HR*T-6)+(y?0:3),0,y?4:5,6,74,red,{tex:(a,b,z)=>z<5?[196,190,178]:z<6?soot:null}));
+for (let x=88;x<=HC*T;x+=88) hallSet(box(Math.min(x-3,HC*T-6),0,0,6,4,74,red,{tex:(a,b,z)=>z<5?[196,190,178]:z<6?soot:null}));
+// The name board, with the real letters
+const SIGN=["#######..#....#######.....####...#...######..#","#.....#..#...#.......#...........#........#..#","#.....#..#....#######...########.#........#..#","#.....#..#.......................#.....#..#..##","#.....#..#..###########...####...#.....#.....#","#.....#..##..............#....#..#..########.#",
+  "#.....#..#...#########...#....#..#...........#","#.....#..#...........#....####...#...#.......#","#.....#..#...#########.....#.....#...#","#######..#...#..........########.#...#",".........#...#########...........#...#########"];
+hallSet(box(122,0,57,108,5,30,redD), box(125,0,60,102,5.6,24,soot,{wall:1,tex:(x,y,z,nx,ny)=>{ if (ny!==1) return null;
+  const i=Math.floor((x-130)/2), j=Math.floor((83-z)/2); return SIGN[j]?.[i]==="#"?[250,222,150]:[44,38,48]; }}));
+// The gate on the right, where everyone comes in
+hallSet(box(276,0,0,68,2.6,60,redD), box(280,0,2,60,3.2,54,C.wood,{wall:1,tex:(x,y,z)=>{ const u=x-280, v=Math.abs(u-30);
+  if (v<.8) return soot; if (Math.abs(v-4)<2.2&&Math.abs(z-28)<3) return Math.abs(v-4)<1&&Math.abs(z-28)<1.6?soot:gold; if (Math.abs(z-12)<1.6||Math.abs(z-46)<1.6) return mod(u,6)<2.4?gold:[90,54,44]; return mod(u,7.5)<1?[104,62,46]:[138,84,58]; }}));
+// Silk lanterns (청사초롱) hang along both walls
+const hallLamps=[]; let hang=900;
+const lantern=(x,y)=>{ const g=++hang, tex=(a,b,z)=>z>42?[214,70,58]:z>41?[250,226,160]:[58,92,168]; hallShell.push(cone(x,y,50,.5,.5,6,soot,{g}), cone(x,y,34,3.6,4.2,15,red,{g,lit:1,tex}), cone(x,y,49,4.6,3.4,1.6,gold,{g,part:1}), cone(x,y,32.6,3,3.8,1.6,gold,{g,part:1}), cone(x,y,27,.3,.9,5.6,red,{g,part:2})); hallLamps.push([x,y,42]); };
+for (const y of [36,108,180,252]) lantern(9,y); for (const x of [44,100,244]) lantern(x,9);
+
+define("hall_stage",{name:"Stage",w:10,d:4,tiles:Array(40).fill(6),surface:6},[box(0,0,0,160,64,5,redD,{tex:(x,y,z,nx,ny)=>nx||ny?(mod((ny?x:y),16)<1.2||z<1?soot:z>3.6?gold:null):null}), box(0,0,5,160,64,1,"#c98d58",{tex:(x,y,z,nx,ny,nz)=>nz===1?(mod(y,8)<1?[162,106,66]:mix([206,148,94],[190,130,80],rnd(Math.floor(y/8),Math.floor(x/53)))):null})]);
+const peaks=(x,y,z,nx,ny)=>{                               // sun, moon and five mountains
+  if (ny!==1) return null; const v=z-3; if (v<0||v>37||mod(x,16)<1.2) return redD; if (v<1.4||v>35.6) return gold;
+  if ((x-26)**2+(v-29)**2<14) return [222,74,52]; if ((x-102)**2+(v-29)**2<14) return [250,246,226];
+  let top=0; for (const [c,t,w] of [[64,30,17],[38,23,14],[90,23,14],[14,18,13],[114,18,13]]) top=Math.max(top,t-Math.abs(x-c)/w*t*.8);
+  if (v<7) { const q=Math.sin(x*.8+Math.floor(v/2.4)*1.7); return mod(v,2.4)<.9+q*.5?[232,240,236]:[70,132,160]; }
+  if (Math.abs(x-7)<1.4&&v<25||Math.abs(x-121)<1.4&&v<25) return [150,72,48]; if ((x-7)**2+(v-25)**2*2<34||(x-121)**2+(v-25)**2*2<34) return [52,104,74];
+  return v<top?(top-v<1.5?[190,214,170]:mod(v+Math.abs(mod(x,20)-10)*.6,8)<2?[56,120,112]:[76,148,128]):[44,76,128]; };
+define("hall_screen",{name:"Folding screen",w:8,tiles:Array(8).fill(null),layer:"small",line:"해와 달이다!"},[0,1,2,3,4,5,6,7].map(n=>box(n*16,n%2?8:5,0,16,1.8,41,redD,{tex:peaks,part:n+1})));
+define("hall_drum",{name:"Drum",tiles:[null],layer:"small",line:"둥둥!"},[box(2,2,0,2.4,2.4,5,C.dark), box(11.6,2,0,2.4,2.4,5,C.dark), box(2,11.6,0,2.4,2.4,5,C.dark), box(11.6,11.6,0,2.4,2.4,5,C.dark),
+  cone(8,8,4,6.4,7.2,5.5,red,{part:1,tex:(x,y,z)=>{ const a=Math.atan2(y-8,x-8)*3; return Math.abs(z-6.7)<1.6&&mod(a,2.2)<1?gold:null; }}), cone(8,8,9.5,7.2,6.4,4.5,red,{part:1}), cone(8,8,13.6,6.8,6.6,1,hanji,{part:2,tex:(x,y,z,a,b,c)=>c&&(x-8)**2+(y-8)**2<9?[222,74,52]:c&&(x-8)**2+(y-8)**2<14?navy:null})]);
+define("hall_janggu",{name:"Janggu",w:2,tiles:[null,null],layer:"small",line:"덩덕쿵!"},[box(8,4,0,2,9,3,C.dark), box(22,4,0,2,9,3,C.dark),
+  ...[[9,5.6],[12,4.6],[14.4,3],[17.6,3],[20,4.6],[23,5.6]].map(([x,r])=>ball(x,8,8,3.2,r,r,"#9c4a34",{part:1})), ...[6.4,25.6].map(x=>ball(x,8,8,1,7,7,hanji,{part:x<9?2:3})), ...[10,13,16,19,22].map((x,i)=>ball(x,8+2.6,8+4.2-Math.abs(i-2)*.1,2,.6,.6,gold,{part:4}))]);
+define("hall_mat",{name:"Woven mat",w:9,d:6,layer:"flat"},[box(0,0,0,144,96,.6,"#dcc68e",{tex:(x,y)=>{ const e=Math.min(x,y,144-x,96-y); if (e<2.4) return navy; if (e<3.6) return hanji;
+  const r=Math.hypot(x-72,y-48); if (r<21) { const a=Math.atan2(y-48,x-72), s=Math.sin(a+r*.09); return r>19?soot:r<2?hanji:Math.sin(a*1.5+r*.16)>.45?[206,74,56]:Math.sin(a*1.5+2.09+r*.16)>.45?[62,92,160]:s>2?red:[232,190,92]; }
+  return mod(x+y,8)<1||mod(x-y,8)<1?[206,184,120]:mod(x,2)<1?[224,206,150]:null; }})]);
+define("hall_table",{name:"Long table",w:3,d:2,tiles:Array(6).fill(9),surface:9},[...[[3,3],[42,3],[3,26],[42,26]].map(([x,y])=>box(x,y,0,3,3,7,C.dark)), box(4,4,4.5,40,24,2,redD), box(1.5,2,6.6,45,28,2.4,"#7d3f2e",{tex:(x,y,z,nx,ny,nz)=>{ if (!nz) return null; const e=Math.min(x-1.5,y-2,46.5-x,30-y); return e>1.4&&e<2.3?gold:null; }})]);
+define("hall_tea",{name:"Tea",tiles:[null],layer:"small",line:"호로록"},[ball(6,7,2.6,3.4,3.4,2.7,"#9db9a6",{part:1}), cone(6,7,5,1.2,.7,1.2,"#7d9c88",{part:1}), ball(9.6,7,3.4,1.5,.7,.7,"#9db9a6",{part:1}), cone(11,11.6,0,1.1,1.7,1.9,hanji,{part:2}), cone(5,12.6,0,1.1,1.7,1.9,hanji,{part:3})]);
+define("hall_cakes",{name:"Rice cakes",tiles:[null],layer:"small",line:"떡이다!"},[cone(8,8,0,2.6,3,2.4,C.dark), cone(8,8,2.2,5.6,6,1.2,"#8b5638"), ...[[5.6,7,"#f2b7bd"],[9.4,5.6,"#f7f1e2"],[10.6,9.2,"#a9c486"],[7,10.6,"#f0d27a"],[8.2,8,"#f7f1e2"]].map(([x,y,c],i)=>ball(x,y,i===4?6:4.4,2.1,2.1,1.5,c,{part:i+1}))]);
+const silk=["#c8524a","#3f6fb0","#dba63f","#4f9a7c"];
+silk.forEach((c,n)=>define("hall_cushion"+n,{name:"Silk cushion",tiles:[3],seat:1,face:0},[box(1.5,1.5,0,13,13,2.6,c,{tex:(x,y,z,a,b,nz)=>{ if (!nz) return null; const e=Math.min(x,y,16-x,16-y); return e<3.4?[250,236,200]:Math.abs(x-8)+Math.abs(y-8)<2.4?gold:null; }})]));
+define("hall_deck",{name:"Low deck",w:3,d:3,tiles:Array(9).fill(6),surface:6},[...[[2,2],[42,2],[2,42],[42,42]].map(([x,y])=>box(x,y,0,4,4,4,C.dark)), box(0,0,3,48,48,3,"#a86f48",{tex:(x,y,z,nx,ny,nz)=>{ if (!nz) return z>5?[196,140,92]:null; const e=Math.min(x,y,48-x,48-y); return e<3?[150,96,62]:mod(x,6)<1?[158,104,68]:[204,152,102]; }})]);
+const onggi=(x,y,r,t,n)=>[cone(x,y,0,r*.62,r,t*.55,"#6e3f2e",{part:n}), cone(x,y,t*.55,r,r*.66,t*.4,"#7c4a35",{part:n,tex:(a,b,z)=>z<t*.7&&z>t*.6?[148,100,70]:null}), cone(x,y,t*.94,r*.8,r*.8,1.2,"#8a5740",{part:n+1}), ball(x,y,t*1.02,r*.55,r*.55,1.6,"#8a5740",{part:n+1})];
+define("hall_jars",{name:"Big jars",w:2,d:2,tiles:Array(4).fill(null),line:"킁킁"},[...onggi(9,9,7.4,22,1), ...onggi(24,10,6,16,3), ...onggi(11,25,5.6,13,5), ...onggi(24.5,24.5,4.6,10,7)]);
+const pine=[]; for (let i=0;i<12;i++) { const a=i*2.4, l=Math.floor(i/4), r=(3-l)*2.1; pine.push(ball(8+Math.cos(a)*r+(l-1)*1.5,8+Math.sin(a)*r,18+l*6.5+(i%2),5-l*.7,4.4-l*.6,2.2,["#3c6f4e","#2f5c45","#4f8457"][i%3],{part:i+1})); }
+define("hall_pine",{name:"Pine",tiles:[null],line:"솔 향기"},[cone(8,8,0,5,6.6,6,"#b9b4a6"), cone(8,8,6,6.9,6.9,1.4,"#cfcaba"), cone(8,8,7,5.4,5.4,.8,C.dark), cone(8,8,7.4,1.7,1,25,"#7a4b36"), ...pine]);
+
+const HALL={cols:HC,rows:HR,w:(HC+HR)*T+20,h:(HC+HR)*8+HW+22,ox:HR*T+10,oy:HW+6,shell:hallShell,lamps:hallLamps,door:[19,2],save() {
+  const me=uid(), room=uid(), items=[], put=(type,x,y,rot=0)=>items.push({id:uid(),owner_id:me,type,room_id:room,x,y,rot,state:{}}), sit=(x,y,rot)=>put("hall_cushion"+(x*3+y)%4,x,y,rot);   // rot: 0 faces right-down, 1 left-down, 2 left-up, 3 right-up
+  put("hall_stage",5,0); put("hall_screen",6,0); put("hall_janggu",7,2); put("hall_drum",11,2); put("moon_jar",5,0); put("moon_jar",14,0);
+  put("hall_mat",6,5); for (const x of [7,8,9,11,12,13]) sit(x,11,3);
+  for (const y of [6,9]) { sit(5,y,0); sit(15,y,2); }
+  for (const [x,y] of [[5,14],[12,14]]) { put("hall_table",x,y); put("hall_tea",x,y+1); put("hall_cakes",x+1,y); put("hall_tea",x+2,y+1); for (let i=0;i<3;i++) { sit(x+i,y-1,1); sit(x+i,y+2,3); } sit(x-1,y,0); sit(x-1,y+1,0); sit(x+3,y,2); sit(x+3,y+1,2); }
+  for (const y of [5,10]) { put("hall_deck",0,y); sit(0,y,0); sit(0,y+2,0); put("hall_tea",1,y+1); }
+  put("hall_table",19,8,1); put("hall_cakes",19,8); put("hall_tea",20,10); for (let i=0;i<3;i++) { sit(18,8+i,0); sit(21,8+i,2); } sit(19,7,1); sit(20,7,1); sit(19,11,3); sit(20,11,3);
+  put("hall_jars",0,1); put("hall_pine",3,0); put("hall_pine",16,0); put("hall_pine",0,16); put("hall_pine",21,16); put("persimmon_tree",0,14); put("paper_lantern",4,3); put("paper_lantern",15,3); put("paper_lantern",10,16); put("paper_lantern",17,14);
+  const now=new Date().toISOString(); return {version:1,profiles:[{id:me,name:"마을회관",created_at:now}],rooms:[{id:room,owner_id:me,name:"마을회관",cols:HC,rows:HR,created_at:now}],items}; }};
+
 /* ---------- saved data ----------
    Three tables, shaped like the Supabase schema in supabase/schema.sql:
      profiles  id, name
@@ -468,14 +553,18 @@ function checkSave(d) {
   return d;
 }
 function newSave() {
-  const now=new Date().toISOString(), me=uid(), room=uid();
+  const now=new Date().toISOString(), me=uid(), room=uid(), {cols,rows}=HOME;
   const item=(type,x=null,y=null,rot=0)=>({id:uid(),owner_id:me,type,room_id:x===null?null:room,x,y,rot,state:{},created_at:now,updated_at:now});
-  return { version:1, profiles:[{id:me,name:"Guest",created_at:now}], rooms:[{id:room,owner_id:me,name:"My room",cols:COLS,rows:ROWS,created_at:now}],
+  return { version:1, profiles:[{id:me,name:"Guest",created_at:now}], rooms:[{id:room,owner_id:me,name:"My room",cols,rows,created_at:now}],
     items:[ item("rug_large",3,3), item("doormat",7,0), item("plant",0,0), item("sofa",2,0), item("lamp",5,0), item("chest",0,2), item("fishbowl",0,2),
       item("cat_tower",0,6), item("bowls",0,9), item("table_low",4,5), item("fish_plate",4,5), item("cushion_yellow",4,4), item("cushion_red",6,5),
       item("cushion_green",5,6), item("cardboard_box",8,7),
       ...["bookcase","stool","stool","lamp","plant","rug_small","cushion_yellow","cushion_red","cushion_green"].map(t=>item(t)) ] };
 }
+
+/* ---------- places ---------- */
+const HOME={cols:10,rows:10,w:340,h:250,ox:170,oy:76,shell:shellPrims,lamps:[],door:[7,2]};
+let place=HOME, hall=null;                              // hall: the village hall and who is in it, while the player is there
 
 /* ---------- furniture in the room ---------- */
 let save=newSave(), room=save.rooms[0];
@@ -535,7 +624,7 @@ function shapesOf(type,rot,X,Y,Z,g,on,icon) {
 }
 const isOn=i=>i.state.on!==false;
 function rebuild() {
-  prims=[...shellPrims]; things=[null]; lamps=[];
+  prims=[...place.shell]; things=[null]; lamps=[...place.lamps];
   height=Array.from({length:ROWS},()=>Array(COLS).fill(0)); owner=Array.from({length:ROWS},()=>Array(COLS).fill(0));
   const list=placed();
   for (const layer of ["flat","floor","small"]) for (const i of list) {
@@ -543,7 +632,7 @@ function rebuild() {
     const t=CATALOG[i.type], g=things.length, host=layer==="small"&&itemAt("floor",i.x,i.y,list), z=host?CATALOG[host.type].surface:0;
     const cs=cells(i.type,i.x,i.y,i.rot);
     things.push({...t,g,z,item:i,face:((t.face||0)+i.rot*2)%8,tiles:layer==="flat"?[]:cs.map(c=>[c.x,c.y])});
-    if (layer!=="flat") for (const c of cs) { height[c.y][c.x]=c.h; owner[c.y][c.x]=g; }
+    if (layer!=="flat") for (const c of cs) { height[c.y][c.x]=c.h===null?null:c.h+z; owner[c.y][c.x]=g; }
     prims.push(...shapesOf(i.type,i.rot,i.x*T,i.y*T,z,g,isOn(i)));
     if (t.act==="lamp"&&isOn(i)) lamps.push([i.x*T+8,i.y*T+8,z+(t.glow??36)]);
   }
@@ -569,10 +658,12 @@ function light(x,y,z,dither) {
 const scene=()=>sceneCache ??= draw(prims,W,H,OX,OY,{shadows:1,light});
 
 /* ---------- the cat ---------- */
-const fur={ base:hex("#e8924a"), stripe:hex("#b9602c"), white:hex("#fdf1dc"), pink:hex("#e98f8a"), eye:hex("#1f1a22") };
+const COATS=[["#e8924a","#b9602c","#fdf1dc"],["#4a4654","#332f3d","#f4efe6","#f2cf58"],["#a9aebb","#737a8c","#f6f3ee"],["#f7f1e6","#d3c8ba","#ffffff"],   // base, stripes, belly, eyes: orange, black, grey, white
+  ["#ead7b5","#8a6248","#fbf3e2","#3c6fa8"],["#9a6f4c","#5c3d2c","#ecd9bd"],["#f8efe0","#dd8240","#ffffff"],["#7f8fae","#5a6888","#e9edf3","#f0c24e"]]           // cream, brown, patched, blue
+  .map(([base,stripe,white,eye="#1f1a22"])=>({base:hex(base),stripe:hex(stripe),white:hex(white),pink:hex("#e98f8a"),eye:hex(eye)}));
 const S=56, SX=28, SY=40, cats=new Map();
-function catSprite(pose, frame, dir, blink) {
-  const key=pose+frame+"/"+dir+blink; if (cats.has(key)) return cats.get(key);
+function catSprite(pose, frame, dir, blink, coat=0) {
+  const fur=COATS[coat]||COATS[0], key=pose+frame+"/"+dir+blink+"/"+coat; if (cats.has(key)) return cats.get(key);
   const a=dir*Math.PI/4, c=Math.cos(a), s=Math.sin(a), ps=[];
   const at=(x,y)=>[x*c-y*s, x*s+y*c];
   const local=f=>(x,y,z)=>f(x*c+y*s, y*c-x*s, z);
@@ -629,7 +720,7 @@ function catSprite(pose, frame, dir, blink) {
 
 /* ---------- walking ---------- */
 const DIRS=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
-const cat={ x:7, y:2, fx:7, fy:2, z:0, t:1, dur:.26, dir:1, pose:"stand", path:[], goal:null, still:0, wantSit:false };
+const cat={ x:7, y:2, fx:7, fy:2, z:0, t:1, dur:.26, dir:1, pose:"stand", path:[], goal:null, still:0, wantSit:false, coat:0, name:"", hx:0, hy:0 };
 const h=(x,y)=>inRoom(x,y)?height[y][x]:null;
 function canStep(x,y,d) {
   const [a,b]=DIRS[d], from=h(x,y), to=h(x+a,y+b);
@@ -653,29 +744,31 @@ function findPath(sx,sy,done) {
   }
   return null;
 }
+const catOn=(x,y)=>hall&&[...hall.cats.values()].find(c=>c.x===x&&c.y===y&&!c.path.length);
 function walkTo(x,y) {
   wake();
-  if (h(x,y)!==null) { const p=findPath(cat.x,cat.y,(a,b)=>a===x&&b===y); if (p) { cat.path=p; cat.goal=null; } return; }
-  // Something solid: go stand next to it and use it.
-  const next=(a,b)=>Math.abs(a-x)+Math.abs(b-y)===1&&Math.abs(h(a,b))<=16;
+  if (h(x,y)!==null&&!catOn(x,y)) { const p=findPath(cat.x,cat.y,(a,b)=>a===x&&b===y); if (p) { cat.path=p; cat.goal=null; tellWalk(); } return; }
+  // Something solid, or another cat: go stand next to it and use it.
+  const next=(a,b)=>Math.abs(a-x)+Math.abs(b-y)===1&&Math.abs(h(a,b))<=16&&!catOn(a,b);
   const p=findPath(cat.x,cat.y,next);
-  if (p) { cat.path=p; cat.goal={x,y}; if (!p.length&&cat.t>=1) arrive(); }
+  if (p) { cat.path=p; cat.goal={x,y}; tellWalk(); if (!p.length&&cat.t>=1) arrive(); }
 }
-function wake() { cat.still=0; cat.wantSit=false; if (cat.pose!=="walk") cat.pose="stand"; }
-function step(d) {
-  const [a,b]=DIRS[d]; cat.fx=cat.x; cat.fy=cat.y; cat.x+=a; cat.y+=b; cat.dir=d; cat.t=0;
-  cat.dz=h(cat.x,cat.y)-h(cat.fx,cat.fy); cat.hop=cat.dz||thingAt(cat.x,cat.y)?.hop||thingAt(cat.fx,cat.fy)?.hop;
-  cat.dur=(a&&b?.34:.25)+(cat.hop?.1:0); cat.pose="walk"; cat.still=0;
+function wake(c=cat) { c.still=0; c.wantSit=false; if (c.pose!=="walk") c.pose="stand"; }
+function step(d,c=cat) {
+  const [a,b]=DIRS[d]; c.fx=c.x; c.fy=c.y; c.x+=a; c.y+=b; c.dir=d; c.t=0;
+  c.hop=h(c.x,c.y)!==h(c.fx,c.fy)||thingAt(c.x,c.y)?.hop||thingAt(c.fx,c.fy)?.hop;
+  c.dur=(a&&b?.34:.25)+(c.hop?.1:0); c.pose="walk"; c.still=0;
+  if (c===cat) tellStep(d); else if (c.path.length>c.due) c.dur*=.6;      // another cat that has fallen behind hurries
 }
-function arrive() {
-  cat.pose="stand"; const g=cat.goal; cat.goal=null;
+function arrive(c=cat,quiet=false) {
+  c.pose="stand"; const g=c.goal; c.goal=null;
   if (g) {
-    cat.dir=DIRS.findIndex(([a,b])=>a===g.x-cat.x&&b===g.y-cat.y);
+    c.dir=Math.max(0,DIRS.findIndex(([a,b])=>a===g.x-c.x&&b===g.y-c.y));
     const t=thingAt(g.x,g.y);
-    if (t?.act==="lamp") { t.item.state={...t.item.state,on:!isOn(t.item)}; commit([t.item]); } else if (t?.line) speak(t.line);
-  } else { const t=thingAt(cat.x,cat.y); if (t?.seat) { cat.dir=t.face; cat.pose=t.bed?"sleep":"sit"; } }
+    if (t?.act==="lamp") { if (!hall) { t.item.state={...t.item.state,on:!isOn(t.item)}; commit([t.item]); } } else if (t?.line&&!quiet) speak(t.line,c);
+  } else { const t=thingAt(c.x,c.y); if (t?.seat) { c.dir=t.face; c.pose=t.bed?"sleep":"sit"; } }
 }
-function toggleSit() { if (cat.t<1||cat.path.length) { cat.path=[]; cat.goal=null; cat.wantSit=true; return; } cat.still=0; cat.pose = cat.pose==="stand" ? "sit" : "stand"; }
+function toggleSit() { if (cat.t<1||cat.path.length) { cat.path=[]; cat.goal=null; cat.wantSit=true; return; } cat.still=0; cat.pose = cat.pose==="stand" ? "sit" : "stand"; if (hall) hall.posed=true; }
 
 const held=new Set(), KEY={ArrowUp:"u",KeyW:"u",ArrowDown:"d",KeyS:"d",ArrowLeft:"l",KeyA:"l",ArrowRight:"r",KeyD:"r"};
 let tapped=null;
@@ -692,39 +785,40 @@ function keyStep() {
 }
 
 /* ---------- each frame ---------- */
-const canvas=document.getElementById("room"), ctx=canvas.getContext("2d"); canvas.width=W; canvas.height=H;
-const image=ctx.createImageData(W,H), buf=new Uint32Array(image.data.buffer);
-let hover=null, scale=2, clock=0, last=0, headY=0, headX=0, rect=null;
+const canvas=document.getElementById("room"), ctx=canvas.getContext("2d"); let image, buf, camX=0, camY=0;                         // the place is drawn whole; the canvas shows the part around the cat
+function setPlace(p) {
+  place=p; COLS=p.cols; ROWS=p.rows; W=p.w; H=p.h; OX=p.ox; OY=p.oy; hover=null; camX=camY=-1;
+  image=ctx.createImageData(W,H); buf=new Uint32Array(image.data.buffer);
+}
+let hover=null, scale=2, clock=0, last=0, rect=null; setPlace(HOME);
 const dim=(v,k)=>pack((v&255)*k,(v>>8&255)*k,(v>>16&255)*Math.min(1,k+.06));
 
 function update(dt) {
   clock+=dt; if (title) updateTitle(dt); if (job) updateJob(dt);
-  if (cat.t<1) { cat.t=Math.min(1,cat.t+dt/cat.dur); if (cat.t<1) return; }
-  if (keyStep()) return;
-  if (cat.path.length) { const d=cat.path.shift(); if (canStep(cat.x,cat.y,d)) step(d); return; }
-  if (cat.pose==="walk") { arrive(); if (cat.wantSit) { cat.pose="sit"; cat.wantSit=false; } }
-  else if (cat.goal) arrive();
-  cat.still+=dt;
-  if (cat.pose==="stand"&&cat.still>7) cat.pose="sit";
-  if (cat.pose==="sit"&&cat.still>28) cat.pose="sleep";
+  if (hall) { for (const c of hall.cats.values()) advance(c,dt); tellRest(); }
+  advance(cat,dt);
+}
+function advance(c,dt) {
+  if (c.t<1) { c.t=Math.min(1,c.t+dt/c.dur); if (c.t<1) return; }
+  if (c===cat&&keyStep()) return;
+  if (c.path.length) { const d=c.path.shift(); if (canStep(c.x,c.y,d)) step(d,c); else c.path=[]; return; }
+  if (c.pose==="walk") { arrive(c); if (c.wantSit) { c.pose="sit"; c.wantSit=false; if (hall) hall.posed=true; } if (c.end) finishMove(c); }
+  else if (c.goal) arrive(c);
+  c.still+=dt;
+  if (c.pose==="stand"&&c.still>7) c.pose="sit";
+  if (c.pose==="sit"&&c.still>28) c.pose="sleep";
 }
 function render() {
   if (job) placeCritter();
   const sc=scene(); buf.set(sc.out);
-  const k=cat.t, wx=(cat.fx+(cat.x-cat.fx)*k+.5)*T, wy=(cat.fy+(cat.y-cat.fy)*k+.5)*T;
-  const z0=h(cat.fx,cat.fy)??0, z1=h(cat.x,cat.y)??0;
-  const e=k<.25?0:k>.75?1:(k-.25)*2, ground=z0+(z1-z0)*e, z=k<1&&cat.hop ? ground+Math.sin(k*Math.PI)*7 : ground;
-  if (title?.drops) { drawDrops(sc); ctx.putImageData(image,0,0); return; }
+  locate(cat); aim();
+  if (title?.drops) { drawDrops(sc); show(); return; }
   // hovered tile
   if (decor) { if (!carry) { if (hoverItem&&hoverItem!==selected) outline(sc,hoverItem,pack(255,250,232)); if (selected) outline(sc,selected,pack(255,200,80)); } }
   else if (hover) ring(sc,hover.x,hover.y,h(hover.x,hover.y)??0,h(hover.x,hover.y)===null);
-  // soft shadow on whatever is under the cat
-  const g=k<.5?z0:z1, cx=Math.round(wx-wy), cy=Math.round((wx+wy)/2-g);
-  for (let y=-7;y<=7;y++) for (let x=-13;x<=13;x++) {
-    if ((x/11)**2+(y/5.5)**2>1) continue;
-    const X=cx+x+OX, Y=cy+y+OY, q=Y*W+X; if (X<0||Y<0||X>=W||Y>=H) continue;
-    if (Math.abs(sc.depth[q]-g)<1.5) buf[q]=dim(buf[q],.7);
-  }
+  const all=[cat]; if (hall) for (const c of hall.cats.values()) { locate(c); all.push(c); }
+  if (job) all.push(job);
+  all.sort((a,b)=>a.wx+a.wy-b.wx-b.wy); for (const c of all) if (c!==job) drawShadow(sc,c);
   // fish, one in every bowl
   for (const t of things) {
     if (t?.type!=="fishbowl") continue;
@@ -732,22 +826,39 @@ function render() {
     const X=Math.round(fx-fy)+OX, Y=Math.round((fx+fy)/2-t.z-5+Math.sin(clock*2)*.6)+OY, f=Math.sin(a)+Math.cos(a)>0?1:-1;
     for (const [i,j] of [[0,0],[1,0],[0,1],[1,1],[2*f+(f<0?1:0),0]]) { const q=(Y+j)*W+X+i; if (sc.group[q]===t.g) buf[q]=pack(236,108,58); }
   }
-  // cat, tested pixel by pixel against the room's depth
-  const fr=cat.pose==="walk"?Math.floor(clock*11)%4:cat.pose==="sleep"?Math.floor(clock*.8)%2:Math.floor(clock*2.4)%4;
-  const spr=catSprite(cat.pose,fr,cat.dir,clock%4.3<.14?1:0), ox=Math.round(wx-wy)+OX-SX, oy=Math.round((wx+wy)/2-z)+OY-SY;
-  const snug=k>=1&&thingAt(cat.x,cat.y)?.hop?-3:1;               // keeps the tail inside the box
-  const L=light(wx,wy,z+8,.5);
-  const catInFront=!job||wx+wy>=job.wx+job.wy;
-  if (job&&catInFront) drawCritter(sc);
-  blit(sc,spr,ox,oy,z+snug,L);
-  if (job&&!catInFront) drawCritter(sc);
+  for (const c of all) if (c===job) drawCritter(sc); else drawCat(sc,c);
   if (carry) drawCarry(sc);
-  headX=ox+SX; headY=oy+SY-(cat.pose==="sleep"?16:26);
-  if (cat.pose==="sleep") for (let i=0;i<2;i++) {
-    const p=(clock*.5+i*.5)%1, X=Math.round(headX+7+p*7), Y=Math.round(headY+2-p*13), n=i?3:4;
+  show();
+}
+function show() { ctx.putImageData(image,-camX,-camY); }
+function aim() {                                         // keeps the cat in the middle as far as the edges allow
+  const to=(at,see,all)=>Math.max(0,Math.min(all-see,at-see/2)), x=to(cat.wx-cat.wy+OX,canvas.width,W), y=to((cat.wx+cat.wy)/2-20+OY,canvas.height,H);
+  const near=(a,b)=>camX<0||Math.abs(b-a)<1?b:a+(b-a)*.12;
+  [aim.x,aim.y]=[near(aim.x,x),near(aim.y,y)]; camX=Math.round(aim.x); camY=Math.round(aim.y);
+}
+function locate(c) {                                     // where a cat is between two tiles
+  const k=c.t, z0=h(c.fx,c.fy)??0, z1=h(c.x,c.y)??0, e=k<.25?0:k>.75?1:(k-.25)*2, ground=z0+(z1-z0)*e;
+  c.wx=(c.fx+(c.x-c.fx)*k+.5)*T; c.wy=(c.fy+(c.y-c.fy)*k+.5)*T; c.z=k<1&&c.hop ? ground+Math.sin(k*Math.PI)*7 : ground; c.floor=k<.5?z0:z1;
+}
+function drawShadow(sc,{wx,wy,floor:g}) {                // soft, on whatever is under the cat
+  const cx=Math.round(wx-wy), cy=Math.round((wx+wy)/2-g);
+  for (let y=-7;y<=7;y++) for (let x=-13;x<=13;x++) {
+    if ((x/11)**2+(y/5.5)**2>1) continue;
+    const X=cx+x+OX, Y=cy+y+OY, q=Y*W+X; if (X<0||Y<0||X>=W||Y>=H) continue;
+    if (Math.abs(sc.depth[q]-g)<1.5) buf[q]=dim(buf[q],.7);
+  }
+}
+function drawCat(sc,c) {
+  const {wx,wy,z}=c, T0=clock+(c.seat||0)*.37;           // each cat blinks and wags in its own time
+  const fr=c.pose==="walk"?Math.floor(T0*11)%4:c.pose==="sleep"?Math.floor(T0*.8)%2:Math.floor(T0*2.4)%4;
+  const spr=catSprite(c.pose,fr,c.dir,T0%4.3<.14?1:0,c.coat), ox=Math.round(wx-wy)+OX-SX, oy=Math.round((wx+wy)/2-z)+OY-SY;
+  const snug=c.t>=1&&thingAt(c.x,c.y)?.hop?-3:1;         // keeps the tail inside the box
+  blit(sc,spr,ox,oy,z+snug,light(wx,wy,z+8,.5));
+  c.hx=ox+SX; c.hy=oy+SY-(c.pose==="sleep"?16:26);
+  if (c.pose==="sleep") for (let i=0;i<2;i++) {
+    const p=(T0*.5+i*.5)%1, X=Math.round(c.hx+7+p*7), Y=Math.round(c.hy+2-p*13), n=i?3:4; if (X+n>=W||Y<0) continue;
     for (let a=0;a<n;a++) for (const q of [Y*W+X+a,(Y+n-1)*W+X+a,(Y+a)*W+X+n-1-a]) if (q>0&&q<buf.length) buf[q]=pack(250,240,214);
   }
-  ctx.putImageData(image,0,0);
 }
 function blit(sc,spr,ox,oy,z,L) {                        // tested pixel by pixel against the room's depth
   for (let y=0;y<S;y++) for (let x=0;x<S;x++) {
@@ -792,10 +903,10 @@ function ring(sc,tx,ty,hh,busy) {
 
 /* ---------- speech ---------- */
 const bubbleBox=document.getElementById("bubbles"), bubbles=[];
-function speak(text) {
+function speak(text,c=cat) {
   const el=document.createElement("div"), who=document.createElement("b"); el.className="bubble plate";
-  who.textContent=save.profiles[0].name+": "; el.append(who,text); bubbleBox.append(el);
-  const b={el, born:clock, x:headX, w:el.offsetWidth, h:el.offsetHeight, lift:0};
+  who.textContent=c.name+": "; el.append(who,text); bubbleBox.append(el);
+  const b={el, cat:c, born:clock, w:el.offsetWidth, h:el.offsetHeight, lift:0};
   bubbles.forEach(o=>o.lift+=b.h+4); bubbles.push(b);
 }
 function clearBubbles() { for (const b of bubbles) b.el.remove(); bubbles.length=0; }
@@ -804,19 +915,19 @@ function layoutBubbles(dt) {
   for (let i=bubbles.length-1;i>=0;i--) {
     const b=bubbles[i], age=clock-b.born;
     if (age>7) { b.el.remove(); bubbles.splice(i,1); continue; }
-    b.x=headX; b.y=headY; if (age>4) b.lift+=dt*30;
+    b.x=b.cat.hx-camX; b.y=b.cat.hy-camY; if (age>4) b.lift+=dt*30;
     const x=Math.max(8,Math.min(innerWidth-b.w-8, rect.left+b.x*scale-b.w/2)), y=Math.max(8,rect.top+b.y*scale-b.h-6-b.lift);
     b.el.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;
   }
 }
 
 /* ---------- inventory and decorating ---------- */
-let decor=false, selected=null, hoverItem=null, carry=null;   // carry: the item following the pointer, with whatever stands on it
+let home=null, decor=false, selected=null, hoverItem=null, carry=null;   // carry: the item following the pointer, with whatever stands on it
 const $=id=>document.getElementById(id);
 let noticeTimer=0;
-function notice(text,undo) {
+function notice(text,undo,label="Undo") {
   const n=$("notice"); n.replaceChildren(text); n.hidden=false; clearTimeout(noticeTimer);
-  if (undo) { const b=document.createElement("button"); b.className="plate"; b.textContent="Undo"; b.addEventListener("click",()=>{ n.hidden=true; undo(); }); n.append(b); }
+  if (undo) { const b=document.createElement("button"); b.className="plate"; b.textContent=label; b.addEventListener("click",()=>{ n.hidden=true; undo(); }); n.append(b); }
   noticeTimer=setTimeout(()=>{ n.hidden=true; },undo?12000:4500);
 }
 const saveFailed=()=>notice("This browser could not save your room. Sign in to keep it.");
@@ -912,9 +1023,12 @@ function refreshPanel() {
   $("tools").hidden=!i; $("move").textContent=carry?"Cancel":"Move"; $("away").hidden=!!carry&&carry.item.room_id===null;
 }
 function openSave(data) {
-  carry=null; lifted=new Set(); selected=hoverItem=null; save=data; room=save.rooms[0]; settle(); rebuild(); $("roomNo").textContent=room.number?"Room "+room.number:"your room";
-  let best=1e9; for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++) if (h(x,y)===0) { const m=Math.hypot(x-7,y-2); if (m<best) { best=m; cat.x=cat.fx=x; cat.y=cat.fy=y; } }
-  stopCat(); cat.t=1; cat.pose="stand"; cat.still=0; refreshPanel();
+  carry=null; lifted=new Set(); selected=hoverItem=null; save=data; room=save.rooms[0]; if (!hall) { settle(); cat.name=save.profiles[0].name; cat.coat=save.profiles[0].coat||0; home=save; } rebuild(); if (!hall) { $("placeName").textContent="고양이마을"; $("roomNo").textContent="Cat Village, "+(room.number?"room "+room.number:"your room"); }
+  atDoor(); refreshPanel();
+}
+function atDoor() {                                      // the cat comes in on a free tile near the door
+  let best=1e9; for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++) if (h(x,y)===0&&!catOn(x,y)) { const m=Math.hypot(x-place.door[0],y-place.door[1])+(hall?Math.random()*3:0); if (m<best) { best=m; cat.x=cat.fx=x; cat.y=cat.fy=y; } }
+  stopCat(); cat.t=1; cat.pose="stand"; cat.still=0;
 }
 function arrangeLike(data) {
   const mine=known(), left=new Set(mine); let missing=0;
@@ -949,7 +1063,7 @@ async function loadBank() {
 }
 function showPurse() {
   if (!job) showJobs();
-  $("purse").hidden=!bank; if (!bank) return;
+  $("purse").hidden=!user; $("fish").hidden=!bank; if (!bank) { $("gift").hidden=$("giftWait").hidden=true; return; }
   $("fish").replaceChildren(fishIcon(),String(bank.fish)); $("fish").setAttribute("aria-label",`${bank.fish} fish. Open the shop`);
   const wait=bank.gift-Date.now(), hours=Math.ceil(wait/36e5), min=Math.ceil(wait/6e4);
   $("gift").hidden=wait>0; $("giftWait").hidden=wait<=0; $("giftWait").textContent=min>60?`Next gift in ${hours} hours`:`Next gift in ${min} min`;
@@ -970,9 +1084,9 @@ async function buy() {
   try {
     const got=must(await cloud.rpc("buy_item",{item_type:type,shown_price:price,purchase_id:asking.id})); asking=null;
     if (user!==who) return;
-    if (!save.items.some(i=>i.id===got.item.id)) save.items.push(got.item);
+    if (!home.items.some(i=>i.id===got.item.id)) home.items.push(got.item);
     if (store.cache.data&&!store.cache.data.items.some(i=>i.id===got.item.id)) store.cache.put("items",[got.item]).catch(()=>{});
-    bank.fish=got.fish; lastBought=save.items.find(i=>i.id===got.item.id);
+    bank.fish=got.fish; lastBought=home.items.find(i=>i.id===got.item.id);
   } catch (e) {
     if (offline(e)) notice("No answer from the shop. Press Buy again: you won't be charged twice.");
     else { asking=null; notice(e.message==="Not enough fish"?"You don't have enough fish for that.":e.message==="Price changed"||e.message==="Not for sale"?"The shop has just changed. Have another look.":"The shop couldn't sell that: "+e.message); await loadBank(); }
@@ -1100,6 +1214,164 @@ function clickedCritter(ev) {
   return Math.hypot(x-(job.wx-job.wy+OX),(y-((job.wx+job.wy)/2-job.z-3+OY))*1.2)<9;
 }
 
+/* ---------- the village hall, live ----------
+   Players tell Supabase where they walk and what they say (supabase/005-village-hall.sql). It collects that and sends
+   everyone in the hall one combined message a few times a second. A walk is sent once, as a start and a list of
+   directions, and every browser plays it out with the same rules as the player's own cat.
+   hall: {tab, cats by seat, max, version, seat, out: what we still have to tell, ...} */
+const hallCall=(name,args)=>cloud.rpc(name,args).then(must);
+const muted=new Set((()=>{ try { return JSON.parse(localStorage.getItem("cat-village/muted"))||[]; } catch { return []; } })());
+async function checkHall() {
+  const who=user; if (!who||hall) return;
+  try { const s=await hallCall("hall_status"); if (user!==who||hall) return; $("visit").hidden=false; $("hallText").textContent=s.cats>=s.max?`Full, ${s.cats} cats inside`:s.cats?`${s.cats} ${s.cats===1?"cat":"cats"} inside`:"Nobody inside yet"; }
+  catch (e) { if (!offline(e)&&user===who) $("visit").hidden=true; }      // 005-village-hall.sql hasn't been run yet
+}
+setInterval(()=>{ if (user&&!hall&&!title&&!document.hidden) checkHall(); },45000);
+
+async function goHall() {
+  if (hall||!user||paying) return;
+  const who=user, tab=uid(); $("goHall").disabled=true;
+  try {
+    const seen=await hallCall("hall_enter",{tab,at_x:HALL.door[0],at_y:HALL.door[1]}); if (user!==who||title) { hallCall("hall_leave",{tab}).catch(()=>{}); return; }
+    if (decor) setDecor(false); job=null; clearBubbles();
+    hall={tab,cats:new Map(),version:-1,waiting:[],out:null,words:[],told:[],at:null,posed:false,busy:false,last:0,timer:0,jwt:""};
+    document.body.classList.add("inhall"); $("goHall").textContent="Go home"; $("placeName").textContent="마을회관"; $("bag").blur();
+    setPlace(HALL); openSave(HALL.save()); resize(); seeHall(seen); atDoor(); listen();
+    cat.dir=3; hall.out={x:cat.x,y:cat.y,p:"",d:cat.dir}; hall.at={x:cat.x,y:cat.y}; pump();
+    hall.beat=setInterval(()=>{ if (hall&&!hall.busy&&performance.now()-hall.last>18000) act(); },5000);
+  } catch (e) {
+    if (hall) console.warn("Hall:",e);
+    if (user===who) { notice(offline(e)?"Can't reach the village hall. Try again in a moment.":e.message==="Full"?`The village hall is full right now (${e.details||"all"} cats). Try again in a while.`:"The village hall didn't open: "+e.message); checkHall(); }
+  } finally { $("goHall").disabled=false; }
+}
+function listen() {
+  const me=hall; if (me.channel) cloud.removeChannel(me.channel);
+  cloud.auth.getSession().then(({data})=>{ me.jwt=data.session?.access_token||me.jwt; });
+  me.channel=cloud.channel("hall",{config:{private:true}}).on("broadcast",{event:"news"},m=>{ if (hall===me) hear(m.payload); })
+    .subscribe(s=>{ if (hall!==me) return;
+      if (s==="SUBSCRIBED") { me.cut=false; act({look:true}); }           // whatever happened while we were not listening
+      else if (s!=="CLOSED"&&!me.cut) { me.cut=true; notice("Lost touch with the village hall. Reconnecting..."); } });
+}
+function quitHall() {                                    // closes the hall on this side only
+  const was=hall; if (!was) return;
+  hall=null; clearInterval(was.beat); clearTimeout(was.timer); clearTimeout(was.askTimer); clearTimeout(was.lookTimer); cloud.removeChannel(was.channel); clearBubbles();
+  document.body.classList.remove("inhall"); $("goHall").textContent="마을회관"; $("hallText").textContent=""; setPlace(HOME); openSave(home); resize();
+}
+async function leaveHall() { const was=hall; if (!was) return; quitHall(); await hallCall("hall_leave",{tab:was.tab}).catch(()=>{}); }
+function goHome() { const left=leaveHall(); showPurse(); refreshPanel(); left.then(checkHall); }
+addEventListener("pagehide",()=>{                        // closing the tab: this request may outlive the page
+  if (hall?.jwt) fetch(SUPABASE.url+"/rest/v1/rpc/hall_leave",{method:"POST",keepalive:true,headers:{apikey:SUPABASE.key,authorization:"Bearer "+hall.jwt,"content-type":"application/json"},body:JSON.stringify({tab:hall.tab})}).catch(()=>{}); });
+
+/* what we tell */
+function tellWalk() {                                    // cat.path was just set
+  if (!hall) return;
+  hall.told=[...cat.path]; const p=cat.path.join(""); hall.out={x:cat.x,y:cat.y,p,d:cat.path.at(-1)??cat.dir,...(cat.goal?{g:[cat.goal.x,cat.goal.y]}:{})}; after(cat.path); pump();
+}
+function tellStep(d) {                                   // one step, by arrow key unless it belongs to a walk we already told
+  if (!hall) return; if (hall.told[0]===d) { hall.told.shift(); return; }
+  hall.told=[]; const o=hall.out;
+  if (o&&hall.at?.x===cat.fx&&hall.at.y===cat.fy&&!o.g&&!o.s&&o.p.length<100) { o.p+=d; o.d=d; } else hall.out={x:cat.fx,y:cat.fy,p:String(d),d};
+  hall.at={x:cat.x,y:cat.y}; pump();
+}
+function after(path) { let {x,y}=cat; for (const d of path) { x+=DIRS[d][0]; y+=DIRS[d][1]; } hall.at={x,y}; }   // where the others will see us end up
+function tellRest() {
+  if (cat.t<1||cat.path.length||cat.pose==="walk") return;
+  const moved=hall.at&&(hall.at.x!==cat.x||hall.at.y!==cat.y); if (!moved&&!hall.posed) return;
+  hall.posed=false; hall.told=[]; hall.out={x:cat.x,y:cat.y,p:"",d:cat.dir,s:cat.pose}; hall.at={x:cat.x,y:cat.y}; pump();
+}
+function tellWords(t) { if (hall.words.length>2) { notice("One moment, your last words are still on their way."); return false; } hall.words.push(t); pump(); return true; }
+function pump() {                                        // at most one request at a time, and not more than about three a second
+  const me=hall; if (!me||me.busy||me.timer||!me.out&&!me.words.length) return;
+  me.timer=setTimeout(()=>{ me.timer=0; if (hall!==me||me.busy) return; const walk=me.out, words=me.words[0]; me.out=null; act({walk,words}); },Math.max(0,me.last+330-performance.now()));
+}
+async function act({walk=null,words=null,look=false}={}) {
+  const me=hall; if (!me) return;
+  if (me.busy) { if (look) me.looking=true; return; }
+  me.busy=true; me.last=performance.now();
+  try {
+    const got=await hallCall("hall_act",{tab:me.tab,walk,words,look}); if (hall!==me) return;
+    if (words) me.words.shift(); me.wait=1000;
+    if (look) seeHall(got); else if (got.v>me.version) { clearTimeout(me.lookTimer); me.lookTimer=setTimeout(()=>{ if (hall===me&&me.version<got.v) act({look:true}); },2000); }   // a message we should have heard by then
+    if (got.ask) { clearTimeout(me.askTimer); me.askTimer=setTimeout(()=>{ if (hall===me) act(); },got.ask); }
+  } catch (e) {
+    if (hall!==me) return;
+    if (walk&&!me.out&&offline(e)) me.out=walk;
+    if (words) { me.words.shift(); notice(e.message==="Too fast"?"Slow down a little, the others didn't hear that.":"The others didn't hear that. Try again."); }
+    if (e.message==="Other tab") { goHomeWith("You went into the village hall in another window."); return; }
+    if (e.message==="Not in the hall") { await comeBack(me); return; }
+    me.wait=Math.min(20000,(me.wait||1000)*2); me.last=performance.now()+(offline(e)?me.wait:0);
+  } finally { me.busy=false; if (hall===me) { if (me.looking) { me.looking=false; act({look:true}); } else pump(); } }
+}
+function goHomeWith(text) { quitHall(); showPurse(); checkHall(); notice(text); }
+async function comeBack(me) {                            // the server gave up on us, for example while the computer slept
+  try { const seen=await hallCall("hall_enter",{tab:me.tab,at_x:cat.x,at_y:cat.y}); if (hall===me) { me.version=-1; seeHall(seen); listen(); } }
+  catch (e) { if (hall===me&&!offline(e)) goHomeWith(e.message==="Full"?"You were away for a while, and the village hall has filled up.":"You have left the village hall."); }
+}
+
+/* what we hear */
+function seeHall(v) {                                    // the whole hall at once
+  hall.max=v.max; hall.seat=v.you; hall.version=v.v; const here=new Set(v.cats.map(c=>c.i));
+  for (const i of hall.cats.keys()) if (!here.has(i)) hall.cats.delete(i);
+  v.cats.forEach(news); const late=hall.waiting.filter(n=>n.v>v.v).sort((a,b)=>a.v-b.v); hall.waiting=[]; late.forEach(hear); countCats();
+}
+function hear(n) {
+  if (!Number.isInteger(n?.v)||!Array.isArray(n.e)||n.v<=hall.version) return;
+  if (hall.version<0||n.v>hall.version+1) { hall.waiting.push(n); if (hall.waiting.length>40) hall.waiting.shift(); act({look:true}); return; }   // missed one
+  hall.version=n.v; n.e.forEach(news); countCats();
+}
+function countCats() { const n=hall.cats.size+1; $("hallText").textContent=""; $("roomNo").textContent=`Village hall, ${n} of ${hall.max} cats`; }
+function news(e) {
+  if (e.i===hall.seat) return;
+  if (e.o) { hall.cats.delete(e.i); return; }
+  let c=hall.cats.get(e.i);
+  if (e.id) {
+    if (c&&c.id!==e.id) c=null;
+    if (!c) { c={seat:e.i,id:e.id,x:0,y:0,fx:0,fy:0,t:1,dur:.25,dir:1,pose:"stand",path:[],goal:null,still:0,due:0,hx:0,hy:0,wx:0,wy:0,z:0,floor:0,isNew:true}; hall.cats.set(e.i,c); }
+    c.name=String(e.n).slice(0,40); c.coat=e.c;
+  }
+  if (!c) { act({look:true}); return; }
+  if (e.m) moveOther(c,e.m);
+  if (e.w&&!muted.has(c.id)) for (const t of e.w) { if (c.pose==="sleep") c.pose="sit"; c.still=0; locate(c); c.hx=Math.round(c.wx-c.wy)+OX; c.hy=Math.round((c.wx+c.wy)/2-c.z)+OY-26; speak(String(t),c); }
+}
+function moveOther(c,m) {
+  const same=m.p===""&&!c.isNew&&!c.path.length&&c.x===m.x&&c.y===m.y&&c.told===(m.s||"")+(m.d??""); c.told=(m.s||"")+(m.d??"");
+  if (same) return;                                      // nothing new, so its nap isn't interrupted
+  let path=[...m.p].map(Number), x=c.x, y=c.y, at=x===m.x&&y===m.y?0:-1;
+  for (let i=0;i<c.path.length&&at<0;i++) { x+=DIRS[c.path[i]][0]; y+=DIRS[c.path[i]][1]; if (x===m.x&&y===m.y) at=i+1; }
+  c.still=0; c.goal=m.g?{x:m.g[0],y:m.g[1]}:null; c.end={s:m.s,d:m.d??c.dir};
+  const way=at>=0?c.path.slice(0,at):findPath(c.x,c.y,(a,b)=>a===m.x&&b===m.y);
+  if (c.isNew||document.hidden||!way) {                  // put it straight where it ends up
+    c.isNew=false; let ex=m.x, ey=m.y; for (const d of path) { ex+=DIRS[d][0]; ey+=DIRS[d][1]; }
+    if (h(ex,ey)===null) [ex,ey]=place.door;
+    Object.assign(c,{x:ex,y:ey,fx:ex,fy:ey,t:1,path:[],dir:c.end.d}); if (c.goal) arrive(c,true); else if (!c.end.s) { const d=c.dir; c.goal=null; arrive(c,true); if (c.pose==="stand") c.dir=d; } finishMove(c); return;
+  }
+  c.path=way.concat(path); c.due=path.length+1;
+  if (!c.path.length&&c.t>=1) { if (c.goal) arrive(c); finishMove(c); }
+  else if (c.pose!=="walk") c.pose="stand";
+}
+function finishMove(c) { const e=c.end; c.end=null; if (e?.s) { c.pose=e.s; c.dir=e.d; } }
+
+/* other cats on screen */
+function catUnder(ev) {
+  const [x,y]=pixelAt(ev); let best=null, near=12;
+  for (const c of hall.cats.values()) { const d=Math.hypot(x-c.hx,(y-c.hy-16)*.8); if (d<near) { near=d; best=c; } }
+  return best;
+}
+function introduce(c) {
+  const on=muted.has(c.id);
+  notice(c.name+(on?" (muted)":""),()=>{ if (on) muted.delete(c.id); else muted.add(c.id); try { localStorage.setItem("cat-village/muted",JSON.stringify([...muted])); } catch {}
+    notice(on?`You can hear ${c.name} again.`:`You won't see what ${c.name} says. Click the cat again to undo this.`); },on?"Unmute":"Mute");
+}
+const tags=new Map();
+function layoutTags() {
+  const show=new Set(); if (hall&&rect) { show.add(cat); for (const c of hall.cats.values()) if (hall.cats.size<20||Math.hypot(c.x-cat.x,c.y-cat.y)<5) show.add(c); }
+  for (const [c,el] of tags) if (!show.has(c)) { el.remove(); tags.delete(c); }
+  for (const c of show) {
+    let el=tags.get(c); if (!el) { el=document.createElement("span"); el.className=c===cat?"tag me":"tag"; el.textContent=c.name; $("tags").append(el); tags.set(c,el); el.w=el.offsetWidth; }
+    el.style.transform=`translate(${Math.round(rect.left+(Math.round(c.wx-c.wy)+OX-camX)*scale-el.w/2)}px,${Math.round(rect.top+(Math.round((c.wx+c.wy)/2-c.floor)+OY-camY+7)*scale)}px)`;
+  }
+}
+
 /* ---------- account ---------- */
 // Where the link in the confirmation email comes back to. Opened as a file, the page has no address, so Supabase uses its Site URL.
 const homeUrl=/^https?:$/.test(location.protocol) ? location.origin+location.pathname.replace(/index\.html$/,"") : null;
@@ -1121,14 +1393,14 @@ async function enterAccount(u) {
     }
     user=u; store=next; bank=job=null; tab="bag"; play(data);
     if (fresh) { arrangeLike(guestRoom()); notice("Your room is saved to your account."); }
-    loadBank();
+    loadBank(); checkHall();
   } catch (e) { next.close(); accountTrouble(e); showTitleState(); }
 }
 function enterAsGuest() {
   user=null; bank=job=null; tab="bag"; store=localStore; if (!localStore.data) localStore.data=newSave(); play(guestRoom());
 }
 function play(data) {
-  title=null; justVerified=false; document.body.classList.remove("title"); clearBubbles(); bubbleBox.setAttribute("aria-live","polite"); openSave(data); showAccount(); showPurse(); resize(); document.activeElement?.blur();
+  quitHall(); title=null; justVerified=false; document.body.classList.remove("title"); clearBubbles(); bubbleBox.setAttribute("aria-live","polite"); openSave(data); showAccount(); showPurse(); resize(); document.activeElement?.blur();
 }
 function leaveAccount() { store.close?.(); user=signedIn=null; justVerified=false; openTitle(); }
 function showAccount() { $("account").textContent=user?"Sign out":"Sign in"; $("account").title=user?.email||""; }
@@ -1186,7 +1458,7 @@ const SCENES=[                                          // each returns how long
   ()=>{ walkTo(6,0); return .5; }, ()=>{ walkTo(4,0); return .6; }, ()=>{ if (cat.pose==="sit") cat.pose="sleep"; return 6; }, ()=>{ walkTo(6,0); return .8; },
   ()=>{ walkTo(7,8); return 1; }, ()=>{ speak("야옹"); return 4; }];
 function openTitle() {
-  user=null; bank=job=null; showPurse(); store=demoStore; if (decor) setDecor(false); clearBubbles(); clearTimeout(noticeTimer); $("notice").hidden=true;
+  quitHall(); user=null; bank=job=null; showPurse(); store=demoStore; if (decor) setDecor(false); clearBubbles(); clearTimeout(noticeTimer); $("notice").hidden=true;
   openSave(demoSave()); hover=null; held.clear(); document.body.classList.add("title"); bubbleBox.setAttribute("aria-live","off"); setCreating(false); showTitleState(); resize();
   cat.x=cat.fx=7; cat.y=cat.fy=0; cat.dir=2;
   title={t:0,act:0,wait:1,drops:null};
@@ -1251,7 +1523,7 @@ function drawLogo() {
 }
 
 /* ---------- input ---------- */
-const pixelAt=ev=>{ const r=canvas.getBoundingClientRect(); return [Math.floor((ev.clientX-r.left)/scale),Math.floor((ev.clientY-r.top)/scale)]; };
+const pixelAt=ev=>{ const r=canvas.getBoundingClientRect(); return [Math.floor((ev.clientX-r.left)/scale)+camX,Math.floor((ev.clientY-r.top)/scale)+camY]; };
 function itemUnder(ev) { const [x,y]=pixelAt(ev); return x<0||y<0||x>=W||y>=H ? null : things[Math.max(0,scene().group[y*W+x])]?.item||null; }
 function moveCarry(ev) {
   const [x,y]=pixelAt(ev), sx=x+.5-OX, sy=y+.5-OY, [w,d]=sizeOf(carry.item.type,carry.rot);
@@ -1275,13 +1547,14 @@ canvas.addEventListener("click",e=>{ say.blur(); if (title?.drops) return;
   if (decor) { selected=itemUnder(e); refreshPanel(); return; }
   if (clickedCritter(e)) { wake(); cat.goal=null; job.chase=true; return; }
   if (job) job.chase=false;
+  const friend=hall&&catUnder(e); if (friend) { walkTo(friend.x,friend.y); introduce(friend); return; }
   const p=pick(e); if (p) walkTo(p.x,p.y); });
 addEventListener("keydown",e=>{
   if (e.target===say) { if (e.key==="Escape") say.blur(); return; }
   if (title) return;
   if (e.ctrlKey||e.metaKey||e.altKey) return;
   if (carry&&KEY[e.code]) { e.preventDefault(); const [a,b]={u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]}[KEY[e.code]]; clampCarry(carry.x+a,carry.y+b); return; }
-  if (e.code==="KeyI"&&!e.repeat) { setDecor(!decor); return; }
+  if (e.code==="KeyI"&&!e.repeat) { if (!hall) setDecor(!decor); return; }
   if (decor) {
     if (e.code==="KeyR") { if (!e.repeat) rotate(); return; }
     if (e.key==="Escape") { if (carry) cancelCarry(); else if (selected) { selected=null; refreshPanel(); } else setDecor(false); return; }
@@ -1296,34 +1569,38 @@ addEventListener("keydown",e=>{
 addEventListener("keyup",e=>{ held.delete(KEY[e.code]); });
 addEventListener("blur",()=>held.clear()); say.addEventListener("focus",()=>held.clear());
 sitButton.addEventListener("click",()=>{ toggleSit(); sitButton.blur(); });
-document.getElementById("chat").addEventListener("submit",e=>{ e.preventDefault(); const t=say.value.trim(); if (t) { if (cat.pose==="sleep") cat.pose="sit"; cat.still=0; speak(t); say.value=""; } });
+document.getElementById("chat").addEventListener("submit",e=>{ e.preventDefault(); const t=say.value.trim(); if (t) { if (cat.pose==="sleep") cat.pose="sit"; cat.still=0; if (hall&&!tellWords(t)) return; speak(t); say.value=""; } });
 
 $("tabBag").addEventListener("click",()=>setTab("bag")); $("tabShop").addEventListener("click",()=>setTab("shop"));
 $("fish").addEventListener("click",()=>{ if (!decor) setDecor(true); setTab("shop"); $("fish").blur(); }); $("gift").addEventListener("click",claimGift); $("job").addEventListener("click",()=>{ $("job").blur(); startJob(); }); $("buy").addEventListener("click",buy);
 $("placeIt").addEventListener("click",()=>{ const i=lastBought; lastBought=shopPick=null; if (i) pickUp(i); document.activeElement?.blur(); });
 $("bag").addEventListener("click",()=>{ setDecor(!decor); $("bag").blur(); }); $("close").addEventListener("click",()=>setDecor(false));
 $("account").addEventListener("click",async()=>{
-  $("account").blur(); if (!user) { openTitle(); return; }
+  $("account").blur(); if (!user) { openTitle(); return; } await leaveHall();
   await store.flush(); if (store.unsent.length) { notice("Some changes haven't reached your account yet, so you are still signed in."); return; }
   await cloud.auth.signOut({scope:"local"});
 });
 $("tabIn").addEventListener("click",()=>setCreating(false)); $("tabUp").addEventListener("click",()=>setCreating(true)); $("guest").addEventListener("click",enterAsGuest);
 $("resume").addEventListener("click",async()=>{ $("resume").disabled=true; $("signMsg").textContent=""; try { await enterAccount(signedIn); } finally { $("resume").disabled=false; } });
 $("switch").addEventListener("click",()=>cloud.auth.signOut({scope:"local"}));
+$("goHall").addEventListener("click",()=>{ $("goHall").blur(); if (hall) goHome(); else goHall(); });
 $("signForm").addEventListener("submit",e=>{ e.preventDefault(); submitSign(); });
 $("turn").addEventListener("click",rotate); $("away").addEventListener("click",putAway);
 $("move").addEventListener("click",()=>{ if (carry) cancelCarry(); else if (selected) pickUp(selected); document.activeElement?.blur(); });
 
 function resize() {                                     // whole device pixels only, so the art stays crisp
   const d=devicePixelRatio||1, room=canvas.parentElement;
-  scale=Math.max(1,Math.floor(Math.min(room.clientWidth*d/(W-14),room.clientHeight*d/(H-8))))/d;
+  let n=Math.max(1,Math.floor(Math.min(room.clientWidth*d/(HOME.w-14),room.clientHeight*d/(HOME.h-8)))), vw=W, vh=H;
+  for (;place!==HOME;n--) {                                // a big place scrolls, and is drawn small enough to see a good part of it
+    vw=Math.min(W,Math.floor(room.clientWidth*d/n)); vh=Math.min(H,Math.floor(room.clientHeight*d/n)); if (n<2||vw*vh>W*H*.45) break; }
+  scale=n/d; if (canvas.width!==vw||canvas.height!==vh) { canvas.width=vw; canvas.height=vh; camX=-1; }
   const big=Math.max(1,Math.floor((innerWidth<=760?272:$("title").clientWidth-(innerWidth<=1100?34:26))*d/LW))/d; logo.style.width=LW*big+"px"; logo.style.height=LH*big+"px";
-  canvas.style.width=W*scale+"px"; canvas.style.height=H*scale+"px"; rect=canvas.getBoundingClientRect();
+  canvas.style.width=vw*scale+"px"; canvas.style.height=vh*scale+"px"; rect=canvas.getBoundingClientRect();
 }
 addEventListener("resize",resize); resize();
 function loop(now) {
   const dt=Math.min(.05,(now-last)/1000||0); last=now;
-  update(dt); render(); layoutBubbles(dt); if (title) drawLogo();
+  update(dt); render(); layoutBubbles(dt); layoutTags(); if (title) drawLogo();
   const label=cat.pose==="sit"||cat.pose==="sleep"?"Stand":"Sit"; if (sitButton.textContent!==label) sitButton.textContent=label;
   requestAnimationFrame(loop);
 }
